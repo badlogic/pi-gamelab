@@ -1,0 +1,246 @@
+// The game lab on a real test server (only `/v1*` imports, as a third party tests): a lab made by a parent comes with
+// its Robot, its Robot rules and its coding tools off, and right after with its robot session, where no AGENTS.md
+// files or session defaults from Pi reach; the game route serves a game's page in its sandbox (its CSP: an opaque
+// origin, loads from the allowed hosts, nothing sent, framed by the page's origin) to who may play it, a hidden one
+// only to the parent; the sample route answers the parent and the owner (synthesized once, then kept) and refuses the
+// child. The speech service is a fake sts-server on loopback.
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	BACKGROUND_CONTEXT as context,
+	type Context,
+	type Ctx,
+	CodingToolsKind,
+	type KindName,
+	type P4Principal,
+	type PersonId,
+	type Reference,
+	SessionDefaultsKind,
+	ThingsList,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
+import { owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { GAME_PATH, type GameId, Lab, type RobotId, RobotKind, SAMPLE_PATH, SpeechAttempts, SpeechKind } from "../contract.ts";
+import { LabStore } from "../store.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+/** The fake speech service: its voices, and each `/speak` counted. */
+let speech: Server;
+let speeches = 0;
+let t: TestServer;
+let parent: P4Principal;
+let child: P4Principal;
+let stranger: P4Principal;
+let lab: WorkspaceId;
+let robot: RobotId;
+let session: string;
+
+before(async () => {
+	speech = createServer((request, response) => {
+		if (request.url === "/voices") {
+			response.setHeader("Content-Type", "application/json");
+			response.end(
+				JSON.stringify({
+					engines: [{ id: "supertonic", name: "Supertonic 3", voices: [{ id: "supertonic-F1", name: "Female 1" }], languages: [{ id: "de", name: "Deutsch" }] }],
+					default: { engine: "supertonic", voice: "supertonic-F1" },
+				}),
+			);
+			return;
+		}
+		if (request.url === "/speak" && request.headers.authorization === "Bearer sts-test-token") {
+			speeches += 1;
+			response.setHeader("Content-Type", "audio/wav");
+			response.end(Buffer.from("RIFF-fake-wav"));
+			return;
+		}
+		response.statusCode = 401;
+		response.end();
+	});
+	await new Promise<void>((resolve) => speech.listen(0, "127.0.0.1", resolve));
+	t = await testServer({ plugins: [ROOT] }, context);
+	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+	// Pi's file vault is seeded when its kind registers: secrets wait for it.
+	await eventually(
+		() => t.host.root(async (ctx) => (await ctx.get(OneThing, { kind: "p4.secrets.file" as KindName })).thing.value, context),
+		(vault) => vault !== "",
+	);
+	const theOwner = await owner(t, context);
+	// The owner's speech service in Pi: its token staged as the owner, then made (the make's input holds the handle).
+	const { attempt } = await (await t.client(theOwner, context)).root(
+		async (ctx) => (await ctx.get(SpeechAttempts, {})).stage({ token: "sts-test-token" }, ctx),
+		context,
+	);
+	const port = (speech.address() as { port: number }).port;
+	await t.host.root(
+		async (ctx) =>
+			makeThing(await ctx.get(Things, {}), SpeechKind, {
+				workspace: pi,
+				name: "Speech service",
+				input: { url: `http://127.0.0.1:${port}`, attempt },
+				by: by(theOwner),
+			}, ctx),
+		context,
+	);
+	parent = await person(t, { name: "Mario", in: [pi], role: "editor" }, context);
+	lab = await t.host.root(
+		async (ctx) =>
+			(
+				await makeWorkspace(await ctx.get(Things, {}), Lab, {
+					workspace: pi,
+					name: "Leo's lab",
+					input: { child: "Leo", age: 8, language: "de" },
+					by: by(parent),
+				}, ctx)
+			).workspace,
+		context,
+	);
+	child = await person(t, { name: "Leo", in: [lab], role: "participant" }, context);
+	stranger = await person(t, { name: "Kim" }, context);
+	const made = await eventually(() =>
+		t.host.root(async (ctx) => (await (await ctx.get(LabStore, {})).robots.inWorkspace.page({ workspace: lab }, 1, ctx)).items[0], context),
+		(row) => row !== undefined && row.session !== "",
+	);
+	robot = made!.robot;
+	session = made!.session;
+});
+
+after(async () => {
+	await t?.close(context);
+	speech?.close();
+});
+
+/** Polls `read` until `done` holds (10 s at most). */
+async function eventually<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
+	const deadline = Date.now() + 10_000;
+	for (;;) {
+		const value = await read();
+		if (done(value)) return value;
+		if (Date.now() > deadline) throw new Error("eventually: never");
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+}
+
+/** The things of `kind` at `workspace` as the server lists them: name, whether hidden, whether from above. */
+function listed(workspace: string, kind: KindName) {
+	return t.host.root(async (ctx) => {
+		const things = await ctx.get(ThingsList, { workspace: workspace as WorkspaceId, kind, from: "" });
+		const watch = await things.list.watch(ctx);
+		const rows = watch.value.rows.map((row) => ({ name: row.name, hidden: row.hidden, above: row.from !== null }));
+		await watch.stop();
+		return rows;
+	}, context);
+}
+
+/** A GET of `path` on the test server as `who` (none: no sign-in): its status, headers and body. */
+async function get(path: string, who: P4Principal | undefined) {
+	const reply = await fetch(`http://127.0.0.1:${t.port}${path}`, {
+		headers: who === undefined ? {} : { authorization: `Bearer ${t.token(who)}` },
+	});
+	return { status: reply.status, headers: reply.headers, body: await reply.text() };
+}
+
+/** Runs `fn` with the robot as `who` holds it. */
+async function asHolder<T>(who: P4Principal, fn: (ref: Reference<typeof RobotKind.contract>, ctx: Ctx) => Promise<T>) {
+	const client = await t.client(who, context);
+	return client.root(async (ctx) => fn(await ctx.get(RobotKind.contract, { workspace: lab, thing: robot }), ctx), context);
+}
+
+/** A person as the one who makes something. */
+function by(who: P4Principal) {
+	return { kind: "person", person: (who as { person: PersonId }).person } as const;
+}
+
+describe("a lab", () => {
+	it("is made with its robot, its rules and its coding tools off, and its session after", async () => {
+		assert.deepEqual(
+			(await listed(lab, RobotKind.name)).map(({ name, above }) => ({ name, above })),
+			[{ name: "Robot", above: false }],
+		);
+		const tools = (await listed(lab, CodingToolsKind.name)).filter(({ hidden }) => !hidden);
+		assert.equal(tools.at(-1)?.above, false, "the lab's own coding tools apply there");
+		assert.match(session, /./);
+	});
+
+	it("lets no AGENTS.md files or session defaults from above reach its session", async () => {
+		for (const kind of ["p4.prompt.agents-files" as KindName, SessionDefaultsKind.name]) {
+			const atLab = await listed(lab, kind);
+			assert.ok(atLab.some(({ above, hidden }) => above && hidden), `${kind}: Pi's is hidden at the lab`);
+			assert.deepEqual(
+				atLab.filter(({ hidden }) => !hidden),
+				[],
+				`${kind}: none applies at the lab`,
+			);
+			assert.deepEqual(
+				(await listed(session, kind)).filter(({ hidden }) => !hidden),
+				[],
+				`${kind}: none reaches the robot's session`,
+			);
+		}
+	});
+
+	it("gives the child Play, not Make games or Configure; the parent Configure", async () => {
+		const childTicks = await asHolder(child, async (ref) => [...ref.granted].filter((name) => ["play", "build", "configure"].includes(name)));
+		assert.deepEqual(childTicks.sort(), ["play"]);
+		const parentTicks = await asHolder(parent, async (ref) => [...ref.granted].filter((name) => ["play", "build", "configure"].includes(name)));
+		assert.deepEqual(parentTicks.sort(), ["build", "configure", "play"]);
+	});
+});
+
+describe("the game route", () => {
+	let shown: GameId;
+	let hidden: GameId;
+	before(async () => {
+		[shown, hidden] = await asHolder(parent, async (ref, ctx) => {
+			const page = "<!doctype html><html><head><title>t</title></head><body><script>1</script></body></html>";
+			const one = (await ref.saveGame!({ title: "Ball", emoji: "⚽", html: page }, ctx)).game;
+			const two = (await ref.saveGame!({ title: "Secret", emoji: "🔒", html: page }, ctx)).game;
+			await ref.hideGame!({ game: two, hidden: true }, ctx);
+			return [one, two];
+		});
+	});
+
+	it("serves a game to the child in its sandbox: loads from the allowed hosts, sends nothing, framed by the page", async () => {
+		const answer = await get(`${GAME_PATH}/${lab}/${robot}/${shown}`, child);
+		assert.equal(answer.status, 200);
+		const csp = answer.headers.get("content-security-policy") ?? "";
+		assert.match(csp, /^sandbox allow-scripts allow-pointer-lock;/);
+		assert.doesNotMatch(csp, /allow-same-origin/);
+		assert.match(csp, /connect-src 'none'/);
+		assert.match(csp, /script-src [^;]*https:\/\/cdn\.jsdelivr\.net/);
+		assert.match(csp, new RegExp(`frame-ancestors http://127\\.0\\.0\\.1:${t.port}`));
+		assert.match(csp, /form-action 'none'/);
+		// The relay comes first in the head: the game's errors reach the app.
+		assert.match(answer.body, /<head><script>\(\(\) => \{/);
+	});
+
+	it("keeps a hidden game from the child, not from the parent, and every game from a stranger", async () => {
+		assert.equal((await get(`${GAME_PATH}/${lab}/${robot}/${hidden}`, child)).status, 404);
+		assert.equal((await get(`${GAME_PATH}/${lab}/${robot}/${hidden}`, parent)).status, 200);
+		assert.equal((await get(`${GAME_PATH}/${lab}/${robot}/${shown}`, stranger)).status, 403);
+		assert.equal((await get(`${GAME_PATH}/${lab}/${robot}/${shown}`, undefined)).status, 401);
+	});
+});
+
+describe("the sample route", () => {
+	const query = "?engine=supertonic&voice=supertonic-F1&speed=1&language=de";
+
+	it("answers the parent through the robot, synthesizing a sample once and keeping it", async () => {
+		const before = speeches;
+		const first = await get(`${SAMPLE_PATH}/${lab}/robot/${robot}${query}`, parent);
+		assert.equal(first.status, 200);
+		assert.equal(first.headers.get("content-type"), "audio/wav");
+		assert.equal(first.body, "RIFF-fake-wav");
+		assert.equal((await get(`${SAMPLE_PATH}/${lab}/robot/${robot}${query}`, parent)).status, 200);
+		assert.equal(speeches - before, 1, "the second is the kept one");
+	});
+
+	it("refuses the child and a stranger, and a bad voice", async () => {
+		assert.equal((await get(`${SAMPLE_PATH}/${lab}/robot/${robot}${query}`, child)).status, 403);
+		assert.equal((await get(`${SAMPLE_PATH}/${lab}/robot/${robot}${query}`, stranger)).status, 403);
+		assert.equal((await get(`${SAMPLE_PATH}/${lab}/robot/${robot}?engine=x y&voice=v&speed=1`, parent)).status, 400);
+	});
+});

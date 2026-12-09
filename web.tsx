@@ -1,0 +1,79 @@
+// The game lab on the page: its plugin's title; the lab workspace kind's look and make form (the child's name and
+// age, the language); the Robot's and the Speech service's Settings parts and the Speech service's make form; the
+// lab's app (the robot for the child, the transcript and games for the parent, deciding on the chrome); its texts.
+
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import {
+	appView,
+	CloudIcon,
+	InputRow,
+	type MakeProps,
+	PickRow,
+	pluginTitle,
+	RowList,
+	SmartToyIcon,
+	thingPage,
+	useMakeState,
+	useMessages,
+	workspacePage,
+} from "@earendil-works/p4/v1/web";
+import { useState } from "react";
+import { LabApp, Lab, RobotKind, SpeechKind } from "./contract.ts";
+import { LAB_SETTINGS, LabAppView, labRoute } from "./lab-app.tsx";
+import { gamelabPlugin, messages } from "./plugin.ts";
+import { LANGUAGES, RobotSettings } from "./robot-settings.tsx";
+import { SpeechMake, SpeechSettings } from "./speech-parts.tsx";
+
+export default defineFacet((_host, self) => {
+	pluginTitle(self, { plugin: gamelabPlugin.name, title: messages.message("plugin"), Icon: SmartToyIcon });
+	workspacePage(self, Lab, { title: messages.message("lab"), Icon: SmartToyIcon, Make: LabMake });
+	thingPage(self, RobotKind, { title: messages.message("labThing"), Icon: SmartToyIcon, views: [], Settings: RobotSettings });
+	thingPage(self, SpeechKind, {
+		title: messages.message("speech"),
+		Icon: CloudIcon,
+		views: [],
+		Make: SpeechMake,
+		Settings: SpeechSettings,
+	});
+	appView(self, {
+		app: LabApp,
+		title: messages.message("app"),
+		Icon: SmartToyIcon,
+		View: LabAppView,
+		route: labRoute,
+		// The lab's Settings face (the lab's, a thing's opened from it) shows in the app at `~settings`.
+		settings: LAB_SETTINGS,
+		// The app decides on the chrome (`useChrome`): none for the child, the chrome and the switcher out for a parent.
+		chrome: "app",
+	});
+	self.contribute(Translations, messages.translations);
+});
+
+/** A new lab's make form: the child's name, their age (optional), the language the robot speaks. */
+function LabMake({ onState }: MakeProps<{ child: string; age?: number; language?: string }>) {
+	const { t } = useMessages(messages);
+	const [child, setChild] = useState("");
+	const [age, setAge] = useState("");
+	const [language, setLanguage] = useState<(typeof LANGUAGES)[number]["value"]>("de");
+	const ageOk = age === "" || (/^\d{1,2}$/.test(age) && Number(age) <= 18);
+	useMakeState(
+		onState,
+		() =>
+			child.trim() === ""
+				? { kind: "missing", line: t("child") }
+				: !ageOk
+					? { kind: "missing", line: t("age") }
+					: {
+							kind: "ready",
+							input: { child: child.trim(), ...(age === "" ? {} : { age: Number(age) }), language },
+						},
+		[child, age, ageOk, language, t],
+	);
+	return (
+		<RowList data={{ "data-lab-make": "" }}>
+			<InputRow label={t("child")} onChange={setChild} value={child} />
+			<InputRow label={t("age")} onChange={setAge} value={age} />
+			<PickRow label={t("language")} onPick={setLanguage} options={LANGUAGES} value={language} />
+		</RowList>
+	);
+}

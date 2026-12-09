@@ -1,0 +1,283 @@
+// The child's screen: the robot's face (pibot's), what the child said last, the games as big buttons; a game shown
+// (`showing`: the robot's agent opened it, or the child tapped it) fills the screen with a round robot button back.
+// The voice (p2's voice pipeline, `voice/engine.ts`) starts at the first tap on the face (the browser lets the
+// microphone and the audio start only from a tap): what the child says goes to the robot's session as their message,
+// the robot's answers are spoken in the lab's voice, and talking over the robot stops it. A parent looking "as the
+// child" gets a button back to the parent view.
+
+import {
+	AgentConversation,
+	BACKGROUND_CONTEXT,
+	MAIN_CONVERSATION,
+	type Reference,
+	reportError,
+	type SessionId,
+} from "@earendil-works/p4/v1";
+import { useHeld, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { GameId, LabSettings, Play } from "./contract.ts";
+import { GameFrame } from "./game-frame.tsx";
+import styles from "./lab.module.css";
+import { messages } from "./plugin.ts";
+import { ROBOT_FACE, type RobotFaceState, type RobotFaceWebglElement } from "./robot-face.ts";
+import { type VoiceChat, VoiceEngine, type VoicePhase } from "./voice/engine.ts";
+
+
+/** The child's screen of robot `play`; `onParent`: a parent's way back to the parent view. */
+export function KidView({ play, onParent }: { readonly play: Play; readonly onParent?: () => void }) {
+	const { t } = useMessages(messages);
+	const settings = useWatch(play.settings);
+	const session = useWatch(play.session) ?? null;
+	const showing = useWatch(play.showing) ?? null;
+	const games = useWatch(play.games);
+	const voice = useVoice(play, session, settings);
+	const shown = showing === null ? undefined : games?.rows.find((row) => row.game === showing);
+	const updated = useUpdated(showing, shown?.updatedAt);
+	const show = (game: GameId | null) =>
+		play.show({ game }, BACKGROUND_CONTEXT).catch((error: unknown) => reportError("gamelab: show", error, BACKGROUND_CONTEXT));
+	return (
+		<div className={styles.kid} data-kid="">
+			{onParent === undefined ? null : (
+				<button className={styles.parentBack} data-parent-back="" onClick={onParent} type="button">
+					{t("viewAsParent")}
+				</button>
+			)}
+			<RobotFace
+				level={() => voice.engine.level}
+				onTap={() => voice.tap()}
+				state={faceState(voice.phase)}
+			/>
+			<div className={styles.said} data-said="">
+				{voice.engine.saying ?? voice.engine.heard ?? ""}
+			</div>
+			<div className={styles.state} data-phase={voice.phase}>
+				{kidWord(settings?.language, voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
+			</div>
+			{voice.engine.error === undefined ? null : <div className={styles.error}>{voice.engine.error}</div>}
+			<div className={styles.shelf} data-shelf="">
+				{(games?.rows ?? []).map((game) => (
+					<button className={styles.game} data-game-button={game.game} key={game.game} onClick={() => void show(game.game)} type="button">
+						<span>{game.emoji}</span>
+						<span>{game.title}</span>
+					</button>
+				))}
+			</div>
+			{showing === null ? null : (
+				<div className={styles.player} data-player={showing}>
+					<button
+						aria-label={kidWord(settings?.language, "back")}
+						className={styles.back}
+						data-close-game=""
+						data-updated={updated ? "" : undefined}
+						onClick={() => void show(null)}
+						type="button"
+					>
+						◉
+					</button>
+					<GameFrame game={showing} player={play} revision={shown?.updatedAt} title={shown?.title ?? ""} />
+				</div>
+			)}
+		</div>
+	);
+}
+
+/** Whether the game shown was changed a moment ago (its revision moved while it stayed shown): the button flashes. */
+function useUpdated(game: GameId | null, revision: number | undefined): boolean {
+	const last = useRef<{ game: GameId | null; revision: number | undefined }>({ game, revision });
+	const [flash, setFlash] = useState(false);
+	useEffect(() => {
+		const before = last.current;
+		last.current = { game, revision };
+		if (game === null || before.game !== game || before.revision === undefined || before.revision === revision) return;
+		setFlash(true);
+		const timer = setTimeout(() => setFlash(false), 1500);
+		return () => clearTimeout(timer);
+	}, [game, revision]);
+	return flash;
+}
+
+/** The words the child reads: in the robot's language (the lab's), whatever the device's. */
+const KID_WORDS: Readonly<Record<string, Readonly<Record<KidWord, string>>>> = {
+	de: {
+		tapToWake: "Tipp mich an, dann wache ich auf",
+		listening: "Ich höre zu",
+		hearing: "Ich höre dich",
+		thinking: "Ich denke nach",
+		working: "Ich baue",
+		speaking: "Ich spreche",
+		sleeping: "Ich schlafe",
+		voiceError: "Ich kann dich gerade nicht hören",
+		back: "Zurück zum Roboter",
+	},
+	en: {
+		tapToWake: "Tap me to wake me up",
+		listening: "I'm listening",
+		hearing: "I hear you",
+		thinking: "Let me think",
+		working: "I'm building",
+		speaking: "I'm talking",
+		sleeping: "I'm asleep",
+		voiceError: "I can't hear you right now",
+		back: "Back to the robot",
+	},
+};
+
+type KidWord = "tapToWake" | "listening" | "hearing" | "thinking" | "working" | "speaking" | "sleeping" | "voiceError" | "back";
+
+/** `word` in the lab's language (English for one without words here). */
+function kidWord(language: string | undefined, word: KidWord): string {
+	return (KID_WORDS[language ?? "en"] ?? KID_WORDS.en!)[word];
+}
+
+/** The face's state for a voice phase (pibot's states: the face's colours). */
+function faceState(phase: VoicePhase): RobotFaceState {
+	switch (phase) {
+		case "listening":
+		case "talking":
+			return "listening";
+		case "hearing":
+			return "hearing";
+		case "thinking":
+		case "preparing":
+			return "thinking";
+		case "working":
+			return "tool";
+		case "speaking":
+			return "speaking";
+		case "error":
+			return "error";
+		case "off":
+		case "connecting":
+			return "inactive";
+	}
+}
+
+/** The words under the face for a phase. */
+function phaseText(phase: Exclude<VoicePhase, "off">): Exclude<KidWord, "tapToWake" | "back"> {
+	switch (phase) {
+		case "listening":
+		case "talking":
+			return "listening";
+		case "hearing":
+			return "hearing";
+		case "thinking":
+		case "preparing":
+		case "connecting":
+			return "thinking";
+		case "working":
+			return "working";
+		case "speaking":
+			return "speaking";
+		case "error":
+			return "voiceError";
+	}
+}
+
+/** The robot's face element, its state set, its amplitude read from `level` every frame while it speaks. */
+function RobotFace({ state, level, onTap }: { readonly state: RobotFaceState; readonly level: () => number; readonly onTap: () => void }) {
+	const host = useRef<HTMLDivElement>(null);
+	const face = useRef<RobotFaceWebglElement | undefined>(undefined);
+	useEffect(() => {
+		// Without WebGL (some old devices, headless browsers) the face is two plain eyes (`.flatFace`).
+		if (!webgl()) return;
+		const element = document.createElement(ROBOT_FACE) as RobotFaceWebglElement;
+		element.style.inlineSize = "100%";
+		element.style.blockSize = "100%";
+		element.style.display = "block";
+		host.current?.append(element);
+		face.current = element;
+		return () => {
+			element.remove();
+			face.current = undefined;
+		};
+	}, []);
+	useEffect(() => {
+		if (face.current !== undefined) face.current.state = state;
+	}, [state]);
+	useEffect(() => {
+		if (state !== "speaking") return;
+		let frame = requestAnimationFrame(function tick() {
+			if (face.current !== undefined) face.current.amplitude = Math.min(1, level() * 4);
+			frame = requestAnimationFrame(tick);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [state, level]);
+	return (
+		<div className={styles.face} data-face={state} onClick={onTap} ref={host}>
+			{webgl() ? null : (
+				<div className={styles.flatFace} data-flat-face={state}>
+					<span />
+					<span />
+				</div>
+			)}
+		</div>
+	);
+}
+
+/** Whether the page can draw WebGL (asked once). */
+let canWebgl: boolean | undefined;
+function webgl(): boolean {
+	canWebgl ??= document.createElement("canvas").getContext("webgl") !== null;
+	return canWebgl;
+}
+
+/** The voice: the engine of this robot's room, following its session's main conversation. */
+function useVoice(play: Play, session: SessionId | null, settings: LabSettings | undefined) {
+	const [, changed] = useReducer((count: number) => count + 1, 0);
+	const feed = useHeld(AgentConversation, session === null ? undefined : { session, conversation: MAIN_CONVERSATION });
+	const now = useRef({ feed, settings });
+	now.current = { feed, settings };
+	const engine = useMemo(
+		() =>
+			new VoiceEngine(
+				{ address: async () => (await play.voiceUrl({}, BACKGROUND_CONTEXT)).url },
+				() => chatOf(now.current.feed, now.current.settings),
+				() => {
+					const voice = now.current.settings?.voice ?? null;
+					return {
+						engine: voice?.engine ?? "",
+						voice: voice?.voice ?? "",
+						speed: voice?.speed ?? 1,
+						language: now.current.settings?.language,
+					};
+				},
+				changed,
+				() => true,
+			),
+		[play],
+	);
+	useEffect(() => () => engine.stop(), [engine]);
+	useEffect(() => engine.rebind(), [engine, feed]);
+	useEffect(() => engine.voiceChanged(), [engine, settings?.voice, settings?.language]);
+	return {
+		engine,
+		phase: engine.phase,
+		/** A tap on the face: wakes the voice, lets blocked audio play, or stops the robot talking. */
+		tap: () => {
+			if (!engine.running) void engine.start();
+			else if (engine.audioBlocked) engine.unblock();
+			else if (engine.reading) engine.interrupt();
+		},
+	};
+}
+
+/** The conversation as the voice uses it: its view, sending as the child, stopping the robot. */
+function chatOf(
+	feed: Reference<typeof AgentConversation> | undefined,
+	settings: LabSettings | undefined,
+): VoiceChat | undefined {
+	if (feed === undefined) return undefined;
+	const send = feed.submit;
+	const stop = feed.abort;
+	if (send === undefined) return undefined;
+	return {
+		view: feed.view as VoiceChat["view"],
+		chatMode: false,
+		agentName: settings?.robot ?? "Robo",
+		send: (text, requestId) => send({ parts: [text], requestId }, BACKGROUND_CONTEXT),
+		stop: async () => {
+			await stop?.(BACKGROUND_CONTEXT);
+			return { restored: [] };
+		},
+	};
+}
