@@ -1,5 +1,5 @@
 // The lab's app (`demo.gamelab.app`, which a lab opens with): by the reader's role at the lab. A reader who configures
-// the robot (Editor at the lab: the parent) gets the parent view, with p4's chrome around it: the robot's session as
+// the robot (Editor at the lab: the parent) gets the parent view, with pi's chrome around it: the robot's session as
 // its own view (the transcript and composer: what the child said, what the robot did, its tool cards) beside the
 // games (desktop) or under tabs (phone), each game with Play, Rename, Undo, Hidden and Delete; ⚙ opens the lab's
 // Settings face; "View as child" shows the robot. Anyone else (the child, a Participant) gets the robot alone, the

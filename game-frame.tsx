@@ -1,5 +1,5 @@
 // A game in a frame: its page at a single-use address (`gameUrl`, asked again for each game shown), in a frame
-// sandboxed as its own CSP sandboxes it (scripts, pointer lock; an opaque origin: no p4 cookie, storage or link), its
+// sandboxed as its own CSP sandboxes it (scripts, pointer lock; an opaque origin: no pi cookie, storage or link), its
 // errors posted by the page's relay reported to the robot (`reportErrors`) for the agent to read.
 
 import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";

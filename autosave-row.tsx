@@ -1,4 +1,4 @@
-// A text setting that saves itself, as p4's instructions editor does (no Save): 800 ms after the last keystroke, on
+// A text setting that saves itself, as pi's instructions editor does (no Save): 800 ms after the last keystroke, on
 // Enter and when the field loses the focus (`secret`: only on Enter or leaving it, and the field clears once stored);
 // a quiet "Saving…" or "Saved" at its end, a refusal or an invalid value under it with the text kept (the next
 // keystroke or leaving tries again). The field follows the stored value while the person isn't editing it.

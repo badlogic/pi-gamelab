@@ -1,7 +1,7 @@
-// The game lab's mutation check (p4's testing.md rule 12, for a plugin outside p4's tree): each mutation undoes one
+// The game lab's mutation check (pi's testing.md rule 12, for a plugin outside pi's tree): each mutation undoes one
 // rule in a copy of this plugin beside it (`.gamelab-mutant`, so it resolves the same packages), runs the test files
 // that pin it, and must make one fail printing `fails`; the copy goes after each. Run it from a copy of the plugin
-// that has p4's packages above it (`/tmp/rework/game-lab/tc/src`), through heavy.sh:
+// that has pi's packages above it (`/tmp/rework/game-lab/tc/src`), through heavy.sh:
 //   node --conditions=source test/mutations.ts [--rule=<rule>]...
 // One line per mutation (`caught`, `SURVIVED`, `ELSEWHERE`); exit 0 when every one is caught.
 

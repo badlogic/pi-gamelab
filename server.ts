@@ -346,7 +346,7 @@ export default defineFacet((host) => {
 });
 
 /** The prompt plugin's AGENTS.md files kind (an override kind; not among `/v1`'s names). */
-const AGENTS_FILES = "p4.prompt.agents-files" as KindName;
+const AGENTS_FILES = "pi.prompt.agents-files" as KindName;
 
 /**
  * Hides at `workspace` the nearest thing of `kind` coming down from above, as the server: for an override kind that
@@ -395,7 +395,7 @@ async function signedUrl(signIns: Reference<typeof SignIns>, ctx: Ctx, path: str
 /**
  * The game route's answer: the game's page for the person the request is signed in as (Play on the robot; a hidden
  * game only for one who configures), with its error relay first, under a CSP that sandboxes it to an opaque origin
- * (no cookies, storage or link of p4's), lets it load scripts, styles, fonts, images and sounds from the lab's allowed
+ * (no cookies, storage or link of pi's), lets it load scripts, styles, fonts, images and sounds from the lab's allowed
  * hosts (and its own inline code, data: and blob:), and send nothing anywhere (`connect-src 'none'`, no forms, no
  * navigation of the page around it).
  */

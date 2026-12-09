@@ -65,7 +65,7 @@ before(async () => {
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	// Pi's file vault is seeded when its kind registers: secrets wait for it.
 	await eventually(
-		() => t.host.root(async (ctx) => (await ctx.get(OneThing, { kind: "p4.secrets.file" as KindName })).thing.value, context),
+		() => t.host.root(async (ctx) => (await ctx.get(OneThing, { kind: "pi.secrets.file" as KindName })).thing.value, context),
 		(vault) => vault !== "",
 	);
 	const theOwner = await owner(t, context);
@@ -166,7 +166,7 @@ describe("a lab", () => {
 	});
 
 	it("lets no AGENTS.md files or session defaults from above reach its session", async () => {
-		for (const kind of ["p4.prompt.agents-files" as KindName, SessionDefaultsKind.name]) {
+		for (const kind of ["pi.prompt.agents-files" as KindName, SessionDefaultsKind.name]) {
 			const atLab = await listed(lab, kind);
 			assert.ok(atLab.some(({ above, hidden }) => above && hidden), `${kind}: Pi's is hidden at the lab`);
 			assert.deepEqual(

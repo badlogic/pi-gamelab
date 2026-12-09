@@ -1,6 +1,6 @@
 // The lab's voice room on the server: `WS <ROOM_PATH>/<workspace>/<robot>` (reached through a single-use address,
 // `voiceUrl`) bridged to the speech service's `/room` (sts-server, p2's speech service: its protocol is p2's voice
-// plugin's, `voice/protocol.ts` here). The page talks only to p4; p4 signs in to the service with the speech service's
+// plugin's, `voice/protocol.ts` here). The page talks only to pi; pi signs in to the service with the speech service's
 // token (from Secrets, never sent to a page) and tells it who is talking, from the request's person: the robot's
 // voice is the lab's own room (`p2-gamelab-<robot>`), its speaker the person holding Play on the robot. The socket
 // closes when the person loses Play, when the service goes, or when the page goes.

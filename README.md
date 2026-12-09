@@ -27,7 +27,7 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
   which hosts a game may load from.
 - **Games** are self-contained HTML pages in the plugin's table (at most 512 KiB; the page before the last change is
   kept for one undo). Each is served by `GET /x/demo.gamelab/game/<lab>/<robot>/<game>` at a single-use address:
-  - Its CSP sandboxes it to an opaque origin (no p4 cookie, storage or link).
+  - Its CSP sandboxes it to an opaque origin (no pi cookie, storage or link).
   - It may load scripts, styles, fonts, images and media from the lab's allowed hosts (default jsdelivr, unpkg,
     cdnjs), from inline code, `data:` and `blob:`.
   - `connect-src 'none'`: it sends nothing anywhere.
