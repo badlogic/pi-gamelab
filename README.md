@@ -17,11 +17,16 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
   - **Child** (Participant): the robot's face (pibot's WebGL face), what he said, and his games as big buttons. A tap
     wakes the voice (p2's voice pipeline, `voice/`). A game shown fills the screen, with a robot button back.
     The app asks for no chrome (`chrome: "app"`, `useChrome(false)`; live after the base restart).
-  - **Parent** (Editor):
-    - the robot session's own view (transcript, composer, tool cards) beside the games, or under tabs on a phone;
-    - each game has Play, Rename, Undo, Hidden and Delete;
-    - ⚙ opens the lab's Settings, and "View as child" shows the robot;
-    - a target the Settings open (Robot rules, Pi's Speech service) shows in the app under a header with ←.
+  - **Parent** (Editor): one title row (the lab's name, renamed in place; the robot, the child and the language; View
+    as child; the gear to the lab's Settings), the robot session's own view (chat, composer, tool cards), and tabs:
+    - **Games**: what the child's screen shows now, with Show the robot; the games as cards (a tap plays one for the
+      parent, ⋯ opens its sheet: Play here, Show on the child's screen, Rename, Undo, Hidden, Delete behind a confirm);
+    - **Robot**: the robot's Settings part, the Robot rules' Settings part, the people here, an invite link, and the
+      lab's whole Settings;
+    - beside the chat on a desktop; on a phone Chat, Games and Robot, each tab a history step (`~games`, `~robot`).
+    - A game played (`~game/<id>`) fills the main area under a bar: Back, Show on the child's screen, Start again, ⋯.
+    - A target the Settings open (Robot rules, Pi's Speech service) shows in the app under a title row with ←.
+  - **No lab** (the app named at home): the labs right below Pi as cards, and New game lab.
 - **Agent tools** (`demo__gamelab__robot`): list, read, make, rewrite, edit, undo, open, close, errors. A prompt
   section makes the agent the child's robot: it speaks the lab's language in short sentences, makes games, and knows
   which hosts a game may load from.
@@ -48,7 +53,12 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 | `voice.ts` | the voice room's bridge |
 | `worker.ts` | the agent's tools and prompt section |
 | `web.tsx` | the page's registrations, the lab's make form |
-| `lab-app.tsx` | the app: parent view, focus, games list |
+| `lab-app.tsx` | the app: who reads it, the parent view or the child's, a focused target |
+| `lab-route.ts` | the app's piece of the address (tabs, Settings, View as child, a game played), Back |
+| `parent-view.tsx` | the parent view: title row, chat, tabs, the player |
+| `games-panel.tsx` | the Games tab: the child's screen now, the game cards, a game's sheet |
+| `robot-panel.tsx` | the Robot tab: the robot's and the rules' Settings parts, the people |
+| `lab-list.tsx` | the app without a lab: the labs in Pi, New game lab |
 | `kid-view.tsx` | the child's screen, the face, the voice hook |
 | `game-frame.tsx` | a game in a sandboxed frame |
 | `robot-settings.tsx`, `speech-parts.tsx` | Settings parts and the speech service's make form |

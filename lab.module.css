@@ -1,6 +1,5 @@
-/* The lab's app (lab-app.tsx, kid-view.tsx): the child's robot screen, dark and full; the parent's transcript beside
- * the games (desktop) or under tabs (phone). Elanor's tokens for the parent's view; the child's screen has its own
- * colours, the robot's. */
+/* The lab's app: the child's robot screen (kid-view.tsx), dark and full, in the robot's own colours; the parent's view
+ * (parent-view.tsx, games-panel.tsx, robot-panel.tsx) and the labs at home (lab-list.tsx) on Elanor's tokens. */
 
 .kid {
 	position: relative;
@@ -56,7 +55,8 @@
 	inset-inline: 0;
 	inset-block-end: 0;
 	display: flex;
-	gap: 12px;
+	justify-content: safe center;
+	gap: 16px;
 	padding: 16px max(16px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)))
 		max(16px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
 	overflow-x: auto;
@@ -65,14 +65,14 @@
 
 .game {
 	flex: 0 0 auto;
-	inline-size: 120px;
-	block-size: 96px;
-	border-radius: 18px;
+	inline-size: 148px;
+	block-size: 124px;
+	border-radius: 22px;
 	border: 2px solid #1f4a72;
 	background: #12263f;
 	color: inherit;
 	font: inherit;
-	font-size: 14px;
+	font-size: 16px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -82,7 +82,7 @@
 }
 
 .game span:first-child {
-	font-size: 34px;
+	font-size: 52px;
 	line-height: 1;
 }
 
@@ -122,14 +122,21 @@
 	inset-block-start: max(12px, var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
 	inset-inline-end: max(12px, var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
 	z-index: 2;
-	padding: 8px 14px;
-	border-radius: 20px;
-	border: 1px solid rgba(255, 255, 255, 0.4);
-	background: rgba(5, 7, 13, 0.7);
-	color: #e9f6ff;
-	font: inherit;
-	font-size: 14px;
-	cursor: pointer;
+}
+
+/* The robot's two eyes on the button back to the robot. */
+.eyes {
+	display: flex;
+	justify-content: center;
+	gap: 6px;
+}
+
+.eyes span {
+	inline-size: 10px;
+	block-size: 16px;
+	border-radius: 4px;
+	background: currentColor;
+	box-shadow: 0 0 8px currentColor;
 }
 
 .error {
@@ -141,84 +148,291 @@
 	font-size: 15px;
 }
 
-/* The parent's view. */
+/* The parent's view: the title row, then the chat beside the Games and Robot tabs (desktop) or the three tabs
+ * (phone). Elanor's tokens only. */
 .parent {
 	flex: 1;
 	min-block-size: 0;
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium, 12px);
+	gap: var(--semantic-dimension-space-gap-medium);
 }
 
-.head {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small, 8px);
+.mark {
+	display: grid;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
 }
 
-.head h2 {
-	flex: 1;
-	margin: 0;
-	font-size: 1.1rem;
-	font-weight: 600;
+.line {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 .columns {
 	flex: 1;
 	min-block-size: 0;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 360px;
-	gap: var(--semantic-dimension-space-gap-large, 16px);
+	grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+	gap: var(--semantic-dimension-space-gap-x-large);
 }
 
-.transcript {
+.chat {
+	min-block-size: 0;
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+}
+
+.side,
+.phoneTabs {
 	min-block-size: 0;
 	display: flex;
 	flex-direction: column;
 }
 
-.games {
+.phoneTabs {
+	flex: 1;
+}
+
+.tabsFill > button {
+	flex: 1;
+}
+
+.panel {
+	flex: 1;
 	min-block-size: 0;
 	overflow: auto;
 }
 
-.tabs {
+.panel:focus-visible {
+	outline-offset: calc(var(--semantic-dimension-border-width-focus-halo) * -1);
+}
+
+.games {
 	display: flex;
-	gap: 4px;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding-block-end: var(--semantic-dimension-space-padding-large);
 }
 
-.tabs button {
+.screen {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.screenTile {
+	flex: 0 0 auto;
+	display: grid;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	font-size: 1.75rem;
+	line-height: 1;
+}
+
+.screenText {
 	flex: 1;
-	min-block-size: 44px;
-	border: 0;
-	border-block-end: 2px solid transparent;
-	background: none;
-	color: inherit;
-	font: inherit;
-	cursor: pointer;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
 }
 
-.tabs button[aria-selected="true"] {
-	border-block-end-color: currentColor;
+.screenLabel {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.screenName {
+	font: var(--semantic-typography-ui-primary);
 	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-/* The parent's game: the whole main area (its containing block), under the chrome's bar, so its ✕ stays in sight. */
+.grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.card {
+	position: relative;
+	gap: 0;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-canvas);
+}
+
+.cardLink {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border-radius: inherit;
+	color: inherit;
+	text-decoration: none;
+}
+
+.cardLink:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.cardLink:active {
+	background: var(--semantic-color-background-fill-ghost-active);
+}
+
+.cardLink:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.tile {
+	display: grid;
+	place-items: center;
+	aspect-ratio: 16 / 10;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+	font-size: 2.5rem;
+	line-height: 1;
+}
+
+.card[data-hidden] .tile {
+	opacity: var(--semantic-number-opacity-disabled);
+}
+
+.cardName {
+	padding-inline-end: var(--semantic-dimension-size-small);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cardMeta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline-end: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.cardMore {
+	position: absolute;
+	inset-block-end: var(--semantic-dimension-space-padding-xx-small);
+	inset-inline-end: var(--semantic-dimension-space-padding-xx-small);
+}
+
+.sheetEmoji {
+	font-size: 1.25rem;
+	line-height: 1;
+}
+
+.robot {
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+}
+
+/* The parent's game: the whole main area (its containing block), under the chrome's bar, its own bar on top. */
 .parentPlayer {
 	position: absolute;
 	inset: 0;
 	z-index: 10;
 	display: flex;
-	background: #000;
+	flex-direction: column;
+	background: var(--semantic-color-background-canvas);
 }
 
-.parentPlayer iframe {
+.playerBar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.playerTitle {
+	flex: 1;
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.playerGame {
+	flex: 1;
+	min-block-size: 0;
+	display: flex;
+}
+
+.playerGame iframe {
 	flex: 1;
 	border: 0;
 	background: #fff;
+}
+
+/* The app with no lab: the labs in Pi as cards. */
+.home {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-large);
+}
+
+.labs {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+	max-inline-size: 48rem;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.labCard {
+	flex-direction: row;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.labMark {
+	flex: 0 0 auto;
+	display: grid;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.labText {
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.labName {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+}
+
+.labLine {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 /* The face without WebGL: two glowing eyes, coloured by state as the WebGL face is. */

@@ -1,7 +1,8 @@
 // The lab's app in a browser, at a phone's and a desktop's width: the child (a Participant of the lab) gets the robot
 // alone, the whole page and no chrome, the games as buttons; the parent (Editor, the lab's maker) gets the chrome and
-// the parent view (the session's transcript and the games), and "View as child" hides the chrome. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`; screenshots in `SHOTS`.
+// the parent view (the session's chat beside the Games and Robot tabs, on a phone three tabs, each a step), what the
+// child's screen shows, each game's card and sheet, and "View as child" hides the chrome; at home the labs in Pi.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`; screenshots in `SHOTS`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -136,7 +137,7 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 		["phone", PHONE],
 		["desktop", DESKTOP],
 	] as [string, Viewport][]) {
-		it(`steps through Settings, View as child and a game, Back undoing each (${width})`, async () => {
+		it(`steps through Settings, View as child, the tabs and a game, Back undoing each (${width})`, async () => {
 			const page = await openPage({ plugins: [ROOT], as: signedIn("parent"), viewport }, context);
 			try {
 				const { browser } = page;
@@ -178,21 +179,41 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await index(), start + 1);
 				await back(start);
 				await browser.wait(parentView);
-				// A game played: a step; Back closes it, and so does ✕.
-				if (viewport === PHONE) await browser.click("[data-games-tab]");
+				// On a phone a tab is a step: Games, then Back to Chat; the game's steps start from Games.
+				let base = start;
+				if (viewport === PHONE) {
+					await browser.click("[data-games-tab]");
+					await browser.wait(`location.pathname.endsWith("/-/~games")`);
+					assert.equal(await index(), start + 1);
+					await back(start);
+					await browser.wait(parentView);
+					await browser.click("[data-games-tab]");
+					await browser.wait(`location.pathname.endsWith("/-/~games")`);
+					base = start + 1;
+				}
+				// A game played from its card: a step; Back closes it.
 				await browser.click(`[data-game-row="${game}"]`);
-				await browser.click("[data-game-actions] button");
 				await browser.wait(`location.pathname.endsWith("/-/~game/${game}") && document.querySelector("[data-parent-player]") !== null`);
-				assert.equal(await index(), start + 1);
-				await back(start);
+				assert.equal(await index(), base + 1);
+				await back(base);
 				await browser.wait(`document.querySelector("[data-parent-player]") === null`);
-				// The game's actions stay open from before (the games list kept its place).
-				if (viewport === PHONE) await browser.click("[data-games-tab]");
-				await browser.wait(`document.querySelector("[data-game-actions]") !== null`);
-				await browser.click("[data-game-actions] button");
-				await browser.wait(`document.querySelector("[data-parent-player]") !== null`);
+				// Its sheet is a step; Play here takes the sheet's entry, and the player's ← goes back.
+				await browser.click(`[data-game-more="${game}"]`);
+				await browser.wait(`document.querySelector("[data-game-sheet]") !== null`);
+				assert.equal(await index(), base + 1);
+				await browser.click(`[data-game-play="${game}"]`);
+				await browser.wait(`document.querySelector("[data-parent-player]") !== null && document.querySelector("[data-game-sheet]") === null`);
+				assert.equal(await index(), base + 1);
 				await browser.click("[data-close-player]");
-				await browser.wait(`navigation.currentEntry.index === ${start} && document.querySelector("[data-parent-player]") === null`);
+				await browser.wait(`navigation.currentEntry.index === ${base} && document.querySelector("[data-parent-player]") === null`);
+				// Delete asks first; confirmed, the game and its sheet are gone, the history where it was.
+				await browser.click(`[data-game-more="${game}"]`);
+				await browser.click(`[data-game-delete="${game}"]`);
+				await browser.click("[data-things-confirm-go]");
+				await browser.wait(
+					`document.querySelector('[data-game-card="${game}"]') === null && document.querySelector("[data-game-sheet], [data-game-confirm]") === null`,
+				);
+				await browser.wait(`navigation.currentEntry.index === ${base}`);
 				// A cold /settings of the lab: replaced in place by the app's Settings piece, no new entry.
 				await page.open(`${lab}/settings`);
 				const cold = await index();
@@ -203,4 +224,45 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	it("says what the child's screen shows, and Show the robot and the sheet's Hidden change it (desktop)", async () => {
+		const page = await openPage({ plugins: [ROOT], as: signedIn("parent"), viewport: DESKTOP }, context);
+		try {
+			const { browser } = page;
+			const robot = await page.server.host.root(
+				async (ctx) => (await (await ctx.get(LabStore, {})).robots.inWorkspace.page({ workspace: at!.lab }, 1, ctx)).items[0]!.robot,
+				context,
+			);
+			const game = await (await page.server.client(page.as, context)).root(async (ctx) => {
+				const ref = await ctx.get(RobotKind.contract, { workspace: at!.lab, thing: robot });
+				const { game: made } = await ref.saveGame!({ title: "Ball", emoji: "⚽", html: "<!doctype html><p>ball</p>" }, ctx);
+				await ref.show!({ game: made }, ctx);
+				return made;
+			}, context);
+			await page.open(`/w/${at!.pi}/${at!.lab}`);
+			await browser.wait(`document.querySelector('[data-on-screen="${game}"]') !== null`);
+			await browser.screenshot(join(SHOTS, "gamelab-parent-on-screen.png"));
+			await browser.click("[data-show-robot]");
+			await browser.wait(`document.querySelector('[data-on-screen=""]') !== null`);
+			await browser.click(`[data-game-more="${game}"]`);
+			await browser.click(`[data-game-hide="${game}"]`);
+			await browser.wait(`document.querySelector('[data-game-card="${game}"][data-hidden]') !== null`);
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("lists the labs in Pi at home, each a link to its lab, with New game lab (phone)", async () => {
+		const page = await openPage({ plugins: [ROOT], as: signedIn("parent"), viewport: PHONE }, context);
+		try {
+			const { browser } = page;
+			await page.open("/?app=demo.gamelab.app");
+			await browser.wait(`document.querySelector('[data-lab-card="${at!.lab}"]') !== null && document.querySelector("[data-new-lab]") !== null`);
+			await browser.screenshot(join(SHOTS, "gamelab-labs-phone.png"));
+			await browser.click(`[data-lab-card="${at!.lab}"]`);
+			await browser.wait(`location.pathname === "/w/${at!.pi}/${at!.lab}" && document.querySelector("[data-parent]") !== null`);
+		} finally {
+			await page.close(context);
+		}
+	});
 });

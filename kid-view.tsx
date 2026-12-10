@@ -8,12 +8,13 @@
 import {
 	AgentConversation,
 	BACKGROUND_CONTEXT,
-	MAIN_CONVERSATION,
+	type ConversationKey,
 	type Reference,
 	reportError,
 	type SessionId,
 } from "@earendil-works/p4/v1";
-import { useHeld, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { Button } from "@earendil-works/elanor-react";
+import { useHeld, useMainConversation, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { GameId, LabSettings, Play } from "./contract.ts";
 import { GameFrame } from "./game-frame.tsx";
@@ -23,14 +24,32 @@ import { ROBOT_FACE, type RobotFaceState, type RobotFaceWebglElement } from "./r
 import { type VoiceChat, VoiceEngine, type VoicePhase } from "./voice/engine.ts";
 
 
-/** The child's screen of robot `play`; `onParent`: a parent's way back to the parent view. */
-export function KidView({ play, onParent }: { readonly play: Play; readonly onParent?: () => void }) {
+/** What the child's screen gets: robot `play`; `onParent`, a parent's way back to the parent view. */
+type KidProps = { readonly play: Play; readonly onParent?: () => void };
+
+/** The child's screen of robot `play`: its session's main conversation found first, once the session is there. */
+export function KidView(props: KidProps) {
+	const session = useWatch(props.play.session) ?? null;
+	return session === null ? <KidScreen {...props} conversation={undefined} session={null} /> : <KidOfSession {...props} session={session} />;
+}
+
+/** The child's screen once the robot's session is there: its main conversation, as the session's agent names it. */
+function KidOfSession(props: KidProps & { readonly session: SessionId }) {
+	return <KidScreen {...props} conversation={useMainConversation(props.session)} />;
+}
+
+/** The child's screen, following the conversation `conversation` of `session` (none while either is unknown). */
+function KidScreen({
+	play,
+	onParent,
+	session,
+	conversation,
+}: KidProps & { readonly session: SessionId | null; readonly conversation: ConversationKey | undefined }) {
 	const { t } = useMessages(messages);
 	const settings = useWatch(play.settings);
-	const session = useWatch(play.session) ?? null;
 	const showing = useWatch(play.showing) ?? null;
 	const games = useWatch(play.games);
-	const voice = useVoice(play, session, settings);
+	const voice = useVoice(play, session === null || conversation === undefined ? undefined : { session, conversation }, settings);
 	const shown = showing === null ? undefined : games?.rows.find((row) => row.game === showing);
 	const updated = useUpdated(showing, shown?.updatedAt);
 	const show = (game: GameId | null) =>
@@ -38,9 +57,9 @@ export function KidView({ play, onParent }: { readonly play: Play; readonly onPa
 	return (
 		<div className={styles.kid} data-kid="">
 			{onParent === undefined ? null : (
-				<button className={styles.parentBack} data-parent-back="" onClick={onParent} type="button">
+				<Button className={styles.parentBack} data-parent-back="" hierarchy="secondary" onClick={onParent}>
 					{t("viewAsParent")}
-				</button>
+				</Button>
 			)}
 			<RobotFace
 				level={() => voice.engine.level}
@@ -72,7 +91,10 @@ export function KidView({ play, onParent }: { readonly play: Play; readonly onPa
 						onClick={() => void show(null)}
 						type="button"
 					>
-						◉
+						<span className={styles.eyes}>
+							<span />
+							<span />
+						</span>
 					</button>
 					<GameFrame game={showing} player={play} revision={shown?.updatedAt} title={shown?.title ?? ""} />
 				</div>
@@ -222,9 +244,13 @@ function webgl(): boolean {
 }
 
 /** The voice: the engine of this robot's room, following its session's main conversation. */
-function useVoice(play: Play, session: SessionId | null, settings: LabSettings | undefined) {
+function useVoice(
+	play: Play,
+	main: { readonly session: SessionId; readonly conversation: ConversationKey } | undefined,
+	settings: LabSettings | undefined,
+) {
 	const [, changed] = useReducer((count: number) => count + 1, 0);
-	const feed = useHeld(AgentConversation, session === null ? undefined : { session, conversation: MAIN_CONVERSATION });
+	const feed = useHeld(AgentConversation, main);
 	const now = useRef({ feed, settings });
 	now.current = { feed, settings };
 	const engine = useMemo(

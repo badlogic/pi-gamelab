@@ -19,7 +19,8 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { LabApp, Lab, RobotKind, SpeechKind } from "./contract.ts";
-import { LAB_SETTINGS, LabAppView, labRoute } from "./lab-app.tsx";
+import { LabAppView } from "./lab-app.tsx";
+import { LAB_SETTINGS, labRoute } from "./lab-route.ts";
 import { gamelabPlugin, messages } from "./plugin.ts";
 import { LANGUAGES, RobotSettings } from "./robot-settings.tsx";
 import { SpeechMake, SpeechSettings } from "./speech-parts.tsx";
