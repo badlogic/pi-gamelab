@@ -2,7 +2,7 @@
 // lent to one call from Secrets and cleared after, and its voices (`GET /voices`).
 
 import { type Ctx, idOf, ThingsList, type WorkspaceId } from "@earendil-works/p4/v1";
-import { Secrets, withSecret } from "@earendil-works/p4/v1/server";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { SpeechKind, type Voices } from "./contract.ts";
 import { LabStore } from "./store.ts";
 

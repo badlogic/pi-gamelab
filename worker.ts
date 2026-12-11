@@ -7,14 +7,13 @@
 import { arr, bool, defineFacet, EpochMs, int, obj, opt, str, withTicks } from "@earendil-works/p4/v1";
 import {
 	answered,
-	chord,
 	defineTool,
 	getThingWith,
 	type HeldThing,
-	type PromptSection,
 	thingHarness,
 	thingTools,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
+import { chord, type PromptSection } from "@earendil-works/p4/v1/worker";
 import { GAME_MAX, GameId, GameRow, RobotId, RobotKind } from "./contract.ts";
 
 /** Where a robot's id comes from, as the tools' descriptions say it. */

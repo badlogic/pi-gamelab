@@ -7,39 +7,37 @@
 
 import {
 	type Ctx,
-	CodingToolsKind,
 	contribute,
 	checkValue,
 	defineFacet,
 	epochNow,
 	forbidden,
 	idOf,
-	InstructionsKind,
 	invalid,
 	type KindName,
 	type P4Principal,
 	type Reference,
-	SessionDefaultsKind,
 	SessionId,
-	SessionWorkspace,
 	ThingsList,
 	Workspace,
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
+import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
+import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	admitOwner,
 	Http,
 	type HttpRequest,
 	type HttpResponse,
 	makeWorkspace,
-	Secrets,
-	SignIns,
 	Things,
 	thingServer,
-	withSecret,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import {
 	DEFAULT_SOURCES,
 	GAME_MESSAGE,

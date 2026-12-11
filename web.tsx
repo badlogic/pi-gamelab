@@ -45,7 +45,7 @@ export default defineFacet((_host, self) => {
 		// The lab's Settings face (the lab's, a thing's opened from it) shows in the app at `~settings`.
 		settings: LAB_SETTINGS,
 		// The app decides on the chrome (`useChrome`): none for the child, the chrome and the switcher out for a parent.
-		chrome: "app",
+		frame: "app",
 	});
 	self.contribute(Translations, messages.translations);
 });

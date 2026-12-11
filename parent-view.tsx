@@ -5,7 +5,8 @@
 // sheet.
 
 import { Button, IconButton, Tabs } from "@earendil-works/elanor-react";
-import { SessionView, type WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionView } from "@earendil-works/p4/v1/transcript";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ArrowBackIcon,
 	ComputerIcon,

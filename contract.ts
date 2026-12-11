@@ -15,7 +15,6 @@ import {
 	int,
 	listOf,
 	method,
-	ModelChoiceOrNull,
 	num,
 	nul,
 	obj,
@@ -29,6 +28,7 @@ import {
 	viewer,
 	type WithTicks,
 } from "@earendil-works/p4/v1";
+import { ModelChoiceOrNull } from "@earendil-works/p4/v1/sessions";
 import { gamelabPlugin, messages } from "./plugin.ts";
 
 /** A game's id in its lab. */

@@ -12,18 +12,27 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Context,
 	type Ctx,
-	CodingToolsKind,
 	type KindName,
 	type P4Principal,
 	type PersonId,
 	type Reference,
-	SessionDefaultsKind,
 	ThingsList,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
+import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { GAME_PATH, type GameId, Lab, type RobotId, RobotKind, SAMPLE_PATH, SpeechAttempts, SpeechKind } from "../contract.ts";
+import {
+	GAME_PATH,
+	type GameId,
+	Lab,
+	type RobotId,
+	RobotKind,
+	SAMPLE_PATH,
+	SpeechAttempts,
+	SpeechKind,
+} from "../contract.ts";
 import { LabStore } from "../store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));

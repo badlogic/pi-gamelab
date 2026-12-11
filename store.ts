@@ -18,7 +18,6 @@ import {
 	json,
 	lt,
 	method,
-	ModelChoiceOrNull,
 	NO_TIME,
 	nul,
 	obj,
@@ -30,6 +29,7 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ModelChoiceOrNull } from "@earendil-works/p4/v1/sessions";
 import { ERRORS_MAX, ErrorLine, GameId, LabSettings, RobotId } from "./contract.ts";
 import { gamelabPlugin } from "./plugin.ts";
 

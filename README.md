@@ -16,7 +16,7 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 - **The app** (`demo.gamelab.app`) shows different things depending on who reads it:
   - **Child** (Participant): the robot's face (pibot's WebGL face), what he said, and his games as big buttons. A tap
     wakes the voice (p2's voice pipeline, `voice/`). A game shown fills the screen, with a robot button back.
-    The app asks for no chrome (`chrome: "app"`, `useChrome(false)`; live after the base restart).
+    The app asks for no chrome (`frame: "app"`, `useChrome(false)`).
   - **Parent** (Editor): one title row (the lab's name, renamed in place; the robot, the child and the language; View
     as child; the gear to the lab's Settings), the robot session's own view (chat, composer, tool cards), and tabs:
     - **Games**: what the child's screen shows now, with Show the robot; the games as cards (a tap plays one for the

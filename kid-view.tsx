@@ -5,16 +5,12 @@
 // the robot's answers are spoken in the lab's voice, and talking over the robot stops it. A parent looking "as the
 // child" gets a button back to the parent view.
 
-import {
-	AgentConversation,
-	BACKGROUND_CONTEXT,
-	type ConversationKey,
-	type Reference,
-	reportError,
-	type SessionId,
-} from "@earendil-works/p4/v1";
+import { AgentConversation } from "@earendil-works/p4/v1/sessions";
+import { BACKGROUND_CONTEXT, type Reference, reportError, type SessionId } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { useHeld, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { Button } from "@earendil-works/elanor-react";
-import { useHeld, useMainConversation, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { GameId, LabSettings, Play } from "./contract.ts";
 import { GameFrame } from "./game-frame.tsx";
