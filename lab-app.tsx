@@ -122,7 +122,7 @@ function Focused({
 				onPiece={(piece, how) => (how === "push" ? route.go(MAIN, piece) : route.replace(MAIN, piece))}
 				piece={route.inner}
 				target={target}
-				view={pick.shown.entry.view}
+				view={pick.shown.entry.id}
 			/>
 		);
 	else if (pick.kind !== "loading") body = <RowNote>{t("notAvailable")}</RowNote>;

@@ -20,7 +20,7 @@ import {
 	useThings,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { type RobotId, RobotKind } from "./contract.ts";
+import type { RobotId } from "./contract.ts";
 import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
 
@@ -35,7 +35,7 @@ export function RobotPanel({ lab, robot, child }: { readonly lab: WorkspaceId; r
 	return (
 		<div className={styles.robot} data-robot-panel="">
 			<RowHeading>{t("robotTab")}</RowHeading>
-			<ThingPart kind={RobotKind} part="Settings" thing={robot} workspace={lab} />
+			<ThingPart part="Settings" thing={robot} workspace={lab} />
 			{here.map((row) => (
 				<Rules key={row.thing} name={row.name} thing={row.thing} workspace={lab} />
 			))}
@@ -62,7 +62,7 @@ function Rules({ workspace, thing, name }: { readonly workspace: WorkspaceId; re
 	return (
 		<>
 			<RowHeading>{name}</RowHeading>
-			<ThingPart kind={InstructionsKind} part="Settings" thing={thing} workspace={workspace} />
+			<ThingPart part="Settings" thing={thing} workspace={workspace} />
 		</>
 	);
 }

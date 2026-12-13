@@ -26,31 +26,29 @@ import { LANGUAGES, RobotSettings, SETTINGS_READ as ROBOT_SETTINGS_READ } from "
 import { SETTINGS_READ as SPEECH_SETTINGS_READ, SpeechMake, SpeechSettings } from "./speech-parts.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: gamelabPlugin.name, title: messages.message("plugin"), Icon: SmartToyIcon });
-	workspacePage(self, Lab, { title: messages.message("lab"), Icon: SmartToyIcon, Make: LabMake });
+	pluginTitle(self, { plugin: gamelabPlugin.name, title: messages.message("plugin"), icon: SmartToyIcon });
+	workspacePage(self, Lab, { title: messages.message("lab"), icon: SmartToyIcon, make: { component: LabMake } });
 	thingPage(self, RobotKind, {
 		title: messages.message("labThing"),
-		Icon: SmartToyIcon,
+		icon: SmartToyIcon,
 		views: [],
-		Settings: RobotSettings,
-		settingsRead: ROBOT_SETTINGS_READ,
+		settings: { component: RobotSettings, read: ROBOT_SETTINGS_READ },
 	});
 	thingPage(self, SpeechKind, {
 		title: messages.message("speech"),
-		Icon: CloudIcon,
+		icon: CloudIcon,
 		views: [],
-		Make: SpeechMake,
-		Settings: SpeechSettings,
-		settingsRead: SPEECH_SETTINGS_READ,
+		make: { component: SpeechMake },
+		settings: { component: SpeechSettings, read: SPEECH_SETTINGS_READ },
 	});
 	appView(self, {
-		app: LabApp,
+		id: LabApp,
 		title: messages.message("app"),
-		Icon: SmartToyIcon,
-		View: LabAppView,
+		icon: SmartToyIcon,
+		component: LabAppView,
 		route: labRoute,
 		// The lab's Settings face (the lab's, a thing's opened from it) shows in the app at `~settings`.
-		settings: LAB_SETTINGS,
+		settingsPiece: LAB_SETTINGS,
 		// The app decides on the chrome (`useChrome`): none for the child, the chrome and the switcher out for a parent.
 		frame: "app",
 	});
