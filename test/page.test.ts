@@ -214,11 +214,17 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector('[data-game-card="${game}"]') === null && document.querySelector("[data-game-sheet], [data-game-confirm]") === null`,
 				);
 				await browser.wait(`navigation.currentEntry.index === ${base}`);
-				// A cold /settings of the lab: replaced in place by the app's Settings piece, no new entry.
+				// A cold /settings of the lab is the generic Settings face, never re-picked into the app.
 				await page.open(`${lab}/settings`);
 				const cold = await index();
-				await browser.wait(`location.pathname.endsWith("/-/~settings") && location.search === "?app=demo.gamelab.app"`);
+				await browser.wait(`document.querySelector("[data-things-settings]") !== null`);
+				assert.equal(await browser.evaluate<string>("location.pathname + location.search"), `${lab}/settings`);
 				assert.equal(await index(), cold);
+				// A link's arrival naming the app it was made in reaches the app's Settings piece, replaced in place.
+				await page.open(`/at/w/${at!.lab}/settings?from=demo.gamelab.app`);
+				const arrival = await index();
+				await browser.wait(`location.pathname === "${lab}/-/~settings" && location.search === "?app=demo.gamelab.app"`);
+				assert.equal(await index(), arrival);
 			} finally {
 				await page.close(context);
 			}
