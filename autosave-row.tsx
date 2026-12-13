@@ -38,11 +38,14 @@ export function AutosaveRow({
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction();
+	const run = action.run;
 	const [text, setText] = useState(value);
 	const [saved, setSaved] = useState(false);
 	const [invalid, setInvalid] = useState<string | undefined>(undefined);
 	// What the store holds as far as this field knows: a text equal to it has nothing to save.
 	const stored = useRef(value);
+	// The value a save is out for: a commit of the same text while it runs (a blur after Enter) saves nothing again.
+	const saving = useRef<string | undefined>(undefined);
 	const editing = useRef(false);
 	const latest = useRef(text);
 	latest.current = text;
@@ -60,27 +63,34 @@ export function AutosaveRow({
 			if (!secret) setText(next);
 			return;
 		}
+		if (next === saving.current) return;
 		const why = check?.(next);
 		setInvalid(why);
 		if (why !== undefined) return;
-		action.run(async (ctx) => {
+		saving.current = next;
+		void run(async (ctx) => {
 			await save(next, ctx);
 			stored.current = next;
 			setSaved(true);
 			// A secret's field clears once stored; another shows the value as stored, unless the person typed on since.
 			if (secret) setText("");
 			else if (normalize(latest.current) === next) setText(next);
+		}).then(() => {
+			if (saving.current === next) saving.current = undefined;
 		});
-	}, [save, check, normalize, secret, action]);
-	// Leaving the page or the screen: what was typed since the last save is saved.
-	useEffect(() => commit, [commit]);
+	}, [save, check, normalize, secret, run]);
+	// The latest commit, for the timer and for leaving: a parent's new callbacks never commit early.
+	const latestCommit = useRef(commit);
+	latestCommit.current = commit;
+	// Leaving the page or the screen: what was typed since the last save is saved (once, at unmount).
+	useEffect(() => () => latestCommit.current(), []);
 	if (save === undefined) return <ValueRow data={data} label={label} value={value} />;
 	const status = action.pending ? t("saving") : saved && action.error === undefined && invalid === undefined ? t("saved") : "";
 	return (
 		<div
 			onBlur={() => {
 				editing.current = false;
-				commit();
+				latestCommit.current();
 			}}
 			onFocus={() => {
 				editing.current = true;
@@ -96,9 +106,9 @@ export function AutosaveRow({
 					setText(next);
 					setSaved(false);
 					clearTimeout(timer.current);
-					if (!secret) timer.current = setTimeout(commit, SAVE_AFTER);
+					if (!secret) timer.current = setTimeout(() => latestCommit.current(), SAVE_AFTER);
 				}}
-				onSubmit={commit}
+				onSubmit={() => latestCommit.current()}
 				placeholder={placeholder}
 				secret={secret}
 				value={text}
