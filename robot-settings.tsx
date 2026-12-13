@@ -89,12 +89,6 @@ function Rows({
 			? undefined
 			: (changes: Parameters<Configure["setSettings"]>[0], ctx: Context) => configure.setSettings(changes, ctx);
 	const voices = useVoices(configure);
-	const voiceOptions = [
-		{ value: "", label: t("voiceDefault") },
-		...(voices?.engines ?? [])
-			.filter((each) => each.languages.length === 0 || each.languages.some((language) => language.id === settings.language))
-			.flatMap((each) => each.voices.map((voice) => ({ value: `${each.id}/${voice.id}`, label: `${each.name} · ${voice.name}` }))),
-	];
 	return (
 		<Stack gap="xxSmall">
 			<RowList data={{ "data-robot-settings": "" }}>

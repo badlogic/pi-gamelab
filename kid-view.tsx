@@ -11,8 +11,8 @@ import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type Held, useHeld, useMessages } from "@earendil-works/p4/v1/web";
 import { useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { Button } from "@earendil-works/elanor-react";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { GameId, LabSettings } from "./contract.ts";
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { GameId, GameRow, LabSettings } from "./contract.ts";
 import { GameFrame } from "./game-frame.tsx";
 import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
@@ -38,7 +38,10 @@ function KidOfSession(props: KidProps & { readonly session: SessionId }) {
 	return <KidScreen {...props} conversation={useMainConversation(props.session)} />;
 }
 
-/** The child's screen, following the conversation `conversation` of `session` (none while either is unknown). */
+/**
+ * The child's screen, following the conversation `conversation` of `session` (none while either is unknown): the voice
+ * (its own component: the voice's updates redraw only it), the shelf and the game shown.
+ */
 function KidScreen({
 	held,
 	play,
@@ -49,11 +52,15 @@ function KidScreen({
 	const { t } = useMessages(messages);
 	const { settings, games } = held.data;
 	const showing = held.data.showing ?? null;
-	const voice = useVoice(play, session === null || conversation === undefined ? undefined : { session, conversation }, settings);
 	const shown = showing === null ? undefined : games.rows.find((row) => row.game === showing);
 	const updated = useUpdated(showing, shown?.updatedAt);
-	const show = (game: GameId | null) =>
-		play.show({ game }, BACKGROUND_CONTEXT).catch((error: unknown) => reportError("gamelab: show", error, BACKGROUND_CONTEXT));
+	const show = useCallback(
+		(game: GameId | null) =>
+			void play
+				.show({ game }, BACKGROUND_CONTEXT)
+				.catch((error: unknown) => reportError("gamelab: show", error, BACKGROUND_CONTEXT)),
+		[play],
+	);
 	return (
 		<div className={styles.kid} data-kid="">
 			{onParent === undefined ? null : (
@@ -61,24 +68,14 @@ function KidScreen({
 					{t("viewAsParent")}
 				</Button>
 			)}
-			<RobotFace
-				level={() => voice.engine.level}
-				onTap={() => voice.tap()}
-				state={faceState(voice.phase)}
+			<Voice
+				main={session === null || conversation === undefined ? undefined : { session, conversation }}
+				play={play}
+				settings={settings}
 			/>
-			<div className={styles.said} data-said="">
-				{voice.engine.saying ?? voice.engine.heard ?? ""}
-			</div>
-			<div className={styles.state} data-phase={voice.phase}>
-				{kidWord(settings.language, voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
-			</div>
-			{voice.engine.error === undefined ? null : <div className={styles.error}>{voice.engine.error}</div>}
 			<div className={styles.shelf} data-shelf="">
 				{games.rows.map((game) => (
-					<button className={styles.game} data-game-button={game.game} key={game.game} onClick={() => void show(game.game)} type="button">
-						<span>{game.emoji}</span>
-						<span>{game.title}</span>
-					</button>
+					<GameButton game={game} key={game.game} onShow={show} />
 				))}
 			</div>
 			{showing === null ? null : (
@@ -88,7 +85,7 @@ function KidScreen({
 						className={styles.back}
 						data-close-game=""
 						data-updated={updated ? "" : undefined}
-						onClick={() => void show(null)}
+						onClick={() => show(null)}
 						type="button"
 					>
 						<span className={styles.eyes}>
@@ -102,6 +99,50 @@ function KidScreen({
 		</div>
 	);
 }
+
+/** The voice: the robot's face, what was said last and the voice's state, redrawn at each of the voice's updates. */
+function Voice({
+	play,
+	main,
+	settings,
+}: {
+	readonly play: Play;
+	readonly main: { readonly session: SessionId; readonly conversation: ConversationKey } | undefined;
+	readonly settings: LabSettings;
+}) {
+	const voice = useVoice(play, main, settings);
+	const { engine } = voice;
+	// One reader per engine: the face's amplitude loop runs on while the voice redraws.
+	const level = useCallback(() => engine.level, [engine]);
+	return (
+		<>
+			<RobotFace level={level} onTap={voice.tap} state={faceState(voice.phase)} />
+			<div className={styles.said} data-said="">
+				{engine.saying ?? engine.heard ?? ""}
+			</div>
+			<div className={styles.state} data-phase={voice.phase}>
+				{kidWord(settings.language, voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
+			</div>
+			{engine.error === undefined ? null : <div className={styles.error}>{engine.error}</div>}
+		</>
+	);
+}
+
+/** A game on the shelf: a big button showing it; redrawn only when its row changes. */
+const GameButton = memo(function GameButton({
+	game,
+	onShow,
+}: {
+	readonly game: GameRow;
+	readonly onShow: (game: GameId) => void;
+}) {
+	return (
+		<button className={styles.game} data-game-button={game.game} onClick={() => onShow(game.game)} type="button">
+			<span>{game.emoji}</span>
+			<span>{game.title}</span>
+		</button>
+	);
+});
 
 /** Whether the game shown was changed a moment ago (its revision moved while it stayed shown): the button flashes. */
 function useUpdated(game: GameId | null, revision: number | undefined): boolean {
