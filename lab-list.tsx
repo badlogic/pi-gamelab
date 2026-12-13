@@ -3,45 +3,41 @@
 // lab's make form) for a reader who may make one; an empty state while there are none.
 
 import { Button, Card, EmptyState } from "@earendil-works/elanor-react";
-import { idOf, mayMake, PI_WORKSPACE, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { idOf, mayMake, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AddIcon,
 	AddThing,
-	type AppProps,
 	SmartToyIcon,
 	TitleRow,
-	targetPath,
-	useLinkHref,
+	useLinks,
 	useMessages,
 	useThing,
 	useThings,
-	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { Lab, type RobotId, RobotKind } from "./contract.ts";
 import styles from "./lab.module.css";
-import type { LabRoute } from "./lab-route.ts";
 import { messages } from "./plugin.ts";
 
+/** What the list reads of Pi: its id (its info), the places right below, and what the reader may make there. */
+const PI_READ = ["info", "children", "makes"] as const;
+
 /** The labs right below Pi, and New game lab. */
-export function LabList({ choice }: { readonly choice: AppProps<LabRoute>["choice"] }) {
+export function LabList() {
 	const { t } = useMessages(messages);
-	const held = useWorkspace(PI_WORKSPACE, { follow: ["children"] });
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
-	const children = useWatch(ref?.children);
-	const makes = useWatch(ref?.makes);
+	const hold = useWorkspace(PI_WORKSPACE, PI_READ);
 	const [adding, setAdding] = useState(false);
-	const href = useLinkHref();
-	if (info === undefined || children === undefined) return null;
+	const links = useLinks();
+	if (hold.kind !== "ready") return null;
+	const { info, children, makes } = hold.held.data;
 	const pi = info.workspace;
 	const labs = children.rows.filter((row) => row.kind === Lab.name);
 	return (
 		<div className={styles.home} data-lab-list="">
 			<TitleRow
 				actions={
-					makes !== undefined && mayMake(makes, Lab) ? (
+					mayMake(makes, Lab) ? (
 						<Button data-new-lab="" hierarchy="primary" iconStart={<AddIcon />} onClick={() => setAdding(true)}>
 							{t("newLab")}
 						</Button>
@@ -66,7 +62,7 @@ export function LabList({ choice }: { readonly choice: AppProps<LabRoute>["choic
 							className={styles.labCard}
 							data-lab-card={row.workspace}
 							key={row.workspace}
-							render={<a href={href(targetPath([pi, row.workspace], { kind: "workspace", workspace: row.workspace }, choice))} />}
+							render={<a href={links.href({ kind: "workspace", workspace: row.workspace })} />}
 						>
 							<span aria-hidden="true" className={styles.labMark}>
 								<SmartToyIcon />
@@ -99,10 +95,14 @@ function LabLine({ lab }: { readonly lab: WorkspaceId }) {
 	return robot === undefined ? null : <RobotLine lab={lab} robot={robot} />;
 }
 
+/** What a lab's line reads of its robot: its settings (Play gives them). */
+const SETTINGS = ["settings"] as const;
+
 /** The line of lab `lab`'s robot `robot`. */
 function RobotLine({ lab, robot }: { readonly lab: WorkspaceId; readonly robot: RobotId }) {
 	const { t } = useMessages(messages);
-	const held = useThing(RobotKind, lab, robot);
-	const settings = useWatch(held.kind === "ready" ? withTicks(held.ref, "play")?.settings : undefined);
-	return settings === undefined ? null : <span className={styles.labLine}>{t("labLine", settings.robot, settings.child)}</span>;
+	const hold = useThing(RobotKind, lab, robot, SETTINGS);
+	if (hold.kind !== "ready") return null;
+	const { settings } = hold.held.data;
+	return <span className={styles.labLine}>{t("labLine", settings.robot, settings.child)}</span>;
 }

@@ -22,19 +22,26 @@ import { LabApp, Lab, RobotKind, SpeechKind } from "./contract.ts";
 import { LabAppView } from "./lab-app.tsx";
 import { LAB_SETTINGS, labRoute } from "./lab-route.ts";
 import { gamelabPlugin, messages } from "./plugin.ts";
-import { LANGUAGES, RobotSettings } from "./robot-settings.tsx";
-import { SpeechMake, SpeechSettings } from "./speech-parts.tsx";
+import { LANGUAGES, RobotSettings, SETTINGS_READ as ROBOT_SETTINGS_READ } from "./robot-settings.tsx";
+import { SETTINGS_READ as SPEECH_SETTINGS_READ, SpeechMake, SpeechSettings } from "./speech-parts.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: gamelabPlugin.name, title: messages.message("plugin"), Icon: SmartToyIcon });
 	workspacePage(self, Lab, { title: messages.message("lab"), Icon: SmartToyIcon, Make: LabMake });
-	thingPage(self, RobotKind, { title: messages.message("labThing"), Icon: SmartToyIcon, views: [], Settings: RobotSettings });
+	thingPage(self, RobotKind, {
+		title: messages.message("labThing"),
+		Icon: SmartToyIcon,
+		views: [],
+		Settings: RobotSettings,
+		settingsRead: ROBOT_SETTINGS_READ,
+	});
 	thingPage(self, SpeechKind, {
 		title: messages.message("speech"),
 		Icon: CloudIcon,
 		views: [],
 		Make: SpeechMake,
 		Settings: SpeechSettings,
+		settingsRead: SPEECH_SETTINGS_READ,
 	});
 	appView(self, {
 		app: LabApp,

@@ -16,41 +16,48 @@ import {
 	RowNote,
 	SmartToyIcon,
 	TitleRow,
-	targetPath,
 	useAction,
-	useLinkHref,
+	useLinks,
 	useMessages,
 	useNarrowViewport,
-	useViewHost,
-	useWatch,
 	useWorkspace,
 	VisibilityIcon,
 	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import type { Configure, GameId, GameRow, LabSettings, RobotId } from "./contract.ts";
+import type { GameId, GameRow, LabSettings, RobotId } from "./contract.ts";
 import { GameFrame } from "./game-frame.tsx";
 import { GameSheet, GamesPanel } from "./games-panel.tsx";
 import { type LabAt, type LabTab, labRoute, MAIN, stepBack, tabRoute } from "./lab-route.ts";
 import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
+import type { Configure, RobotHeld } from "./robot-held.ts";
 import { RobotPanel } from "./robot-panel.tsx";
 import { LANGUAGES } from "./robot-settings.tsx";
 
-/** The parent's view of the lab `at.lab`, its robot `robot` held with Configure. */
-export function ParentView({ at, configure, robot }: { readonly at: LabAt; readonly configure: Configure; readonly robot: RobotId }) {
+/** The parent's view of the lab `at.lab`, its robot `robot` held (`held`) with Configure (`configure`). */
+export function ParentView({
+	at,
+	held,
+	configure,
+	robot,
+}: {
+	readonly at: LabAt;
+	readonly held: RobotHeld;
+	readonly configure: Configure;
+	readonly robot: RobotId;
+}) {
 	const { lab, route } = at;
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
-	const settings = useWatch(configure.settings);
-	const session = useWatch(configure.session) ?? null;
-	const list = useWatch(configure.games);
+	const { settings, games: list } = held.data;
+	const session = held.data.session ?? null;
 	const [sheet, setSheet] = useState<GameId | undefined>(undefined);
 	// The game played (`~game/<id>`) as it is now: a change while it is open loads it again.
 	const playingId = route.value.kind === "game" ? route.value.game : undefined;
-	const playing = playingId === undefined ? undefined : list?.rows.find((row) => row.game === playingId);
+	const playing = playingId === undefined ? undefined : list.rows.find((row) => row.game === playingId);
 	// A game gone (deleted) while shown: back to the parent view, in place.
-	const gone = playingId !== undefined && list !== undefined && playing === undefined;
+	const gone = playingId !== undefined && playing === undefined;
 	useEffect(() => {
 		if (gone) route.replace(MAIN);
 	}, [gone, route]);
@@ -61,13 +68,14 @@ export function ParentView({ at, configure, robot }: { readonly at: LabAt; reado
 		if (narrow) route.go(tabRoute(next));
 		else route.replace(tabRoute(next), route.inner);
 	};
-	const href = useLinkHref();
+	const links = useLinks();
+	// A game played is the lab app's own piece: the link stays in the app.
 	const gameHref = useCallback(
-		(game: GameId) => href(targetPath(at.path, { kind: "workspace", workspace: lab }, at.choice, labRoute.format({ kind: "game", game }))),
-		[href, at.path, at.choice, lab],
+		(game: GameId) =>
+			links.href({ kind: "workspace", workspace: lab }, { kind: "piece", piece: labRoute.format({ kind: "game", game }) }),
+		[links, lab],
 	);
 	const onMore = useCallback((game: GameId) => setSheet(game), []);
-	if (settings === undefined) return null;
 	const chat =
 		session === null ? (
 			<RowNote>{t("noSession")}</RowNote>
@@ -79,9 +87,9 @@ export function ParentView({ at, configure, robot }: { readonly at: LabAt; reado
 				view={SessionView}
 			/>
 		);
-	const games = <GamesPanel configure={configure} gameHref={gameHref} onMore={onMore} settings={settings} />;
+	const games = <GamesPanel configure={configure} gameHref={gameHref} held={held} onMore={onMore} />;
 	const robotPanel = <RobotPanel child={settings.child} lab={lab} robot={robot} />;
-	const sheetGame = sheet === undefined ? undefined : list?.rows.find((row) => row.game === sheet);
+	const sheetGame = sheet === undefined ? undefined : list.rows.find((row) => row.game === sheet);
 	return (
 		<div className={styles.parent} data-parent="">
 			<LabTitle lab={lab} narrow={narrow} onChild={() => route.go({ kind: "child" })} settings={settings} />
@@ -105,13 +113,22 @@ export function ParentView({ at, configure, robot }: { readonly at: LabAt; reado
 				</div>
 			)}
 			{playing === undefined ? null : (
-				<Player child={settings.child} configure={configure} game={playing} narrow={narrow} onBack={() => stepBack(route)} onMore={onMore} />
+				<Player
+					child={settings.child}
+					configure={configure}
+					game={playing}
+					held={held}
+					narrow={narrow}
+					onBack={() => stepBack(route)}
+					onMore={onMore}
+				/>
 			)}
 			{sheetGame === undefined ? null : (
 				<GameSheet
 					child={settings.child}
 					configure={configure}
 					game={sheetGame}
+					held={held}
 					onClose={() => setSheet(undefined)}
 					onPlay={() => route.go({ kind: "game", game: sheetGame.game })}
 				/>
@@ -149,9 +166,9 @@ function LabTitle({
 	readonly onChild: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const host = useViewHost();
-	const held = useWorkspace(lab);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const links = useLinks();
+	const hold = useWorkspace(lab, INFO);
+	const name = hold.kind === "ready" ? hold.held.data.info.name : "";
 	const language = LANGUAGES.find((each) => each.value === settings.language)?.label ?? settings.language;
 	return (
 		<TitleRow
@@ -171,7 +188,7 @@ function LabTitle({
 				label: t("settings"),
 				shown: false,
 				only: false,
-				onToggle: () => host.openTarget({ kind: "workspace", workspace: lab }, { kind: "settings" }),
+				onToggle: () => links.open({ kind: "workspace", workspace: lab }, { kind: "settings" }),
 				data: { "data-lab-settings": "" },
 			}}
 			level={2}
@@ -181,14 +198,18 @@ function LabTitle({
 					<SmartToyIcon />
 				</span>
 			}
-			name={info?.name ?? ""}
+			name={name}
 			title={<WorkspaceTitle workspace={lab} />}
 		/>
 	);
 }
 
+/** What the title reads of the lab: its info (its name). */
+const INFO = ["info"] as const;
+
 /** A game the parent plays: its bar (Back, the title, Show on the child's screen, Start again, its sheet) and the game. */
 function Player({
+	held,
 	configure,
 	game,
 	child,
@@ -196,6 +217,7 @@ function Player({
 	onBack,
 	onMore,
 }: {
+	readonly held: RobotHeld;
 	readonly configure: Configure;
 	readonly game: GameRow;
 	readonly child: string;
@@ -204,7 +226,7 @@ function Player({
 	readonly onMore: (game: GameId) => void;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(held);
 	// Start again: a new frame, the game's page loaded afresh.
 	const [start, setStart] = useState(0);
 	const show = () => action.run((ctx) => configure.show({ game: game.game }, ctx));

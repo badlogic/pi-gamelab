@@ -65,10 +65,5 @@ export function stepBack(route: Route): void {
 	else route.replace(MAIN);
 }
 
-/** What the parts of a lab's screen need of where it is: its path from Pi and how the address names the app. */
-export type LabAt = {
-	readonly lab: WorkspaceId;
-	readonly path: readonly WorkspaceId[];
-	readonly choice: AppProps<LabRoute>["choice"];
-	readonly route: Route;
-};
+/** What the parts of a lab's screen need of where it is: the lab and the app's piece. */
+export type LabAt = { readonly lab: WorkspaceId; readonly route: Route };

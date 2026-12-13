@@ -115,6 +115,7 @@ export class PendingTranscripts {
 			this.#items.splice(dropAt, 1);
 			this.#options.onError("Too many messages waiting; dropped one");
 		}
+		// A random id per message, kept across its retries: the session takes a repeated one once.
 		this.#items.push({ text, requestId: crypto.randomUUID(), attempted: false, interrupts });
 		this.#options.log(`transcript queued (${this.#items.length} waiting)`);
 		void this.flush();

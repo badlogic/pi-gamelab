@@ -15,9 +15,9 @@ import {
 	RowList,
 	SettingsIcon,
 	ThingPart,
+	useLinks,
 	useMessages,
 	useThings,
-	useViewHost,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { type RobotId, RobotKind } from "./contract.ts";
@@ -27,7 +27,7 @@ import { messages } from "./plugin.ts";
 /** The Robot tab of lab `lab`, its robot `robot`, its child named `child`. */
 export function RobotPanel({ lab, robot, child }: { readonly lab: WorkspaceId; readonly robot: RobotId; readonly child: string }) {
 	const { t } = useMessages(messages);
-	const host = useViewHost();
+	const links = useLinks();
 	const rules = useThings(lab, { kind: InstructionsKind });
 	const [open, setOpen] = useState<"share" | "invite" | undefined>(undefined);
 	// The rules living in the lab, by name: those from above are Pi's, not the robot's.
@@ -45,9 +45,9 @@ export function RobotPanel({ lab, robot, child }: { readonly lab: WorkspaceId; r
 				<ActionRow data={{ "data-robot-invite": "" }} Icon={LinkIcon} label={t("invite", child)} onChoose={() => setOpen("invite")} />
 				<ActionRow
 					data={{ "data-robot-all-settings": "" }}
+					href={links.href({ kind: "workspace", workspace: lab }, { kind: "settings" })}
 					Icon={SettingsIcon}
 					label={t("allSettings")}
-					onChoose={() => host.openTarget({ kind: "workspace", workspace: lab }, { kind: "settings" })}
 					plain
 				/>
 			</RowList>

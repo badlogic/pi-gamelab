@@ -20,34 +20,33 @@ import {
 	SwitchRow,
 	useAction,
 	useMessages,
-	useWatch,
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
 import { memo, useMemo, useState } from "react";
-import type { Configure, GameId, GameRow, LabSettings } from "./contract.ts";
+import type { GameId, GameRow } from "./contract.ts";
 import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
+import type { Configure, RobotHeld } from "./robot-held.ts";
 
-/** The games of the robot `configure`, for its parent. */
+/** The games of the robot `held`, for its parent (`configure`). */
 export function GamesPanel({
+	held,
 	configure,
-	settings,
 	gameHref,
 	onMore,
 }: {
+	readonly held: RobotHeld;
 	readonly configure: Configure;
-	readonly settings: LabSettings;
 	/** The address that plays a game for the parent. */
 	readonly gameHref: (game: GameId) => string;
 	/** Opens a game's sheet. */
 	readonly onMore: (game: GameId) => void;
 }) {
 	const { t, locale } = useMessages(messages);
-	const list = useWatch(configure.games);
-	const showing = useWatch(configure.showing) ?? null;
-	const action = useAction();
+	const { settings, games: list } = held.data;
+	const showing = held.data.showing ?? null;
+	const action = useAction(held);
 	const when = useMemo(() => agoIn(locale), [locale]);
-	if (list === undefined) return null;
 	const shown = showing === null ? undefined : list.rows.find((row) => row.game === showing);
 	return (
 		<div className={styles.games} data-games="">
@@ -157,12 +156,14 @@ const GameCard = memo(function GameCard({
 
 /** A game's sheet: every action for it, Delete last behind the one confirm. */
 export function GameSheet({
+	held,
 	configure,
 	game,
 	child,
 	onPlay,
 	onClose,
 }: {
+	readonly held: RobotHeld;
 	readonly configure: Configure;
 	readonly game: GameRow;
 	readonly child: string;
@@ -171,7 +172,7 @@ export function GameSheet({
 	readonly onClose: () => void;
 }) {
 	const { t, locale } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(held);
 	const [asking, setAsking] = useState(false);
 	const Icon = useMemo(() => emojiIcon(game.emoji), [game.emoji]);
 	const id = game.game;

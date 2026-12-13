@@ -4,7 +4,7 @@
 // lab (the app named at home) it lists the labs in Pi (`lab-list.tsx`). A target the lab's Settings open (the Robot
 // rules, Pi's Speech service) shows in the app under a title row with a way back.
 
-import { idOf, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AppCannotShow,
 	type AppProps,
@@ -15,12 +15,11 @@ import {
 	type Target,
 	ThingTitle,
 	TitleRow,
+	useLinks,
 	useMessages,
 	useThing,
 	useThings,
-	useViewHost,
 	useViewOrder,
-	useWatch,
 	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
 import { useChrome } from "@earendil-works/p4/v1/web/chrome";
@@ -33,18 +32,19 @@ import { type LabAt, type LabRoute, MAIN, type Route, stepBack } from "./lab-rou
 import styles from "./lab.module.css";
 import { ParentView } from "./parent-view.tsx";
 import { messages } from "./plugin.ts";
+import { ROBOT_READ } from "./robot-held.ts";
 
 /** The lab's app. */
-export function LabAppView({ root, focus, route, path, choice }: AppProps<LabRoute>) {
-	if (root === null) return <NoLab choice={choice} focus={focus} />;
-	return <Lab focus={focus} lab={root} path={path.map((row) => row.workspace)} route={route} choice={choice} />;
+export function LabAppView({ root, focus, route }: AppProps<LabRoute>) {
+	if (root === null) return <NoLab focus={focus} />;
+	return <Lab focus={focus} lab={root} route={route} />;
 }
 
 /** No lab on the path: the labs in Pi at home, else what the app can't show. */
-function NoLab({ focus, choice }: { readonly focus: Target | null; readonly choice: AppProps<LabRoute>["choice"] }) {
+function NoLab({ focus }: { readonly focus: Target | null }) {
 	// One component of the app says what the chrome does at a time: this one, the loading one, or the robot's.
 	useChrome(true);
-	return focus === null ? <LabList choice={choice} /> : <AppCannotShow app={LabApp} target={focus} />;
+	return focus === null ? <LabList /> : <AppCannotShow app={LabApp} target={focus} />;
 }
 
 /** The lab `lab`: its robot, found among its things. */
@@ -64,24 +64,27 @@ function Hidden() {
 /** The robot's screen for the reader: the parent view for one who configures it, else the child's. */
 function Robot({ at, robot, focus }: { readonly at: LabAt; readonly robot: RobotId; readonly focus: Target | null }) {
 	const { lab, route } = at;
-	const held = useThing(RobotKind, lab, robot, { follow: ["games"] });
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const play = ref === undefined ? undefined : withTicks(ref, "play");
-	const configure = ref === undefined ? undefined : withTicks(ref, "configure");
-	const session = useWatch(play?.session) ?? null;
+	const hold = useThing(RobotKind, lab, robot, ROBOT_READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const play = held?.can.play;
+	const configure = held?.can.configure;
 	// "View as child" is a step of the parent's (`~child`); the child sees the robot whatever the piece says.
 	const asChild = route.value.kind === "child";
 	const parent = configure !== undefined && !asChild;
 	useChrome(parent);
-	if (play === undefined) return null;
+	if (held === undefined || play === undefined) return null;
+	const session = held.data.session ?? null;
 	// The child sees the robot whatever the address names; the parent also what the lab's Settings opened.
-	if (!parent) return <KidView onParent={configure === undefined ? undefined : () => stepBack(route)} play={play} />;
+	if (!parent)
+		return (
+			<KidView held={held} onParent={configure === undefined ? undefined : () => stepBack(route)} play={play} />
+		);
 	if (route.value.kind === "settings")
 		return <Focused lab={lab} route={route} settings target={focus ?? { kind: "workspace", workspace: lab }} />;
 	const labScreen =
 		focus === null || (focus.kind === "workspace" && (focus.workspace === lab || focus.workspace === session));
 	if (!labScreen) return <Focused lab={lab} route={route} target={focus} />;
-	return <ParentView at={at} configure={configure} robot={robot} />;
+	return <ParentView at={at} configure={configure} held={held} robot={robot} />;
 }
 
 /**
@@ -101,14 +104,14 @@ function Focused({
 	readonly route: Route;
 }) {
 	const { t } = useMessages(messages);
-	const host = useViewHost();
+	const links = useLinks();
 	const target = usePlaced(asked, lab);
 	const pick = useViewOrder(target, { where: "tab" });
 	const back = () => {
 		// Back as the browser's: where the reader came from (the lab, its Settings); a link opened cold goes to the lab.
 		const navigation = (globalThis as { navigation?: { canGoBack?: boolean } }).navigation;
 		if (navigation?.canGoBack === true) history.back();
-		else host.openTarget({ kind: "workspace", workspace: lab });
+		else links.open({ kind: "workspace", workspace: lab });
 	};
 	const face = settings || pick.kind === "settings";
 	let body: ReactNode = null;

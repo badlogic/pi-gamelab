@@ -3,9 +3,10 @@
 // game may load from. Each row applies at once (a text on Save or Enter); read only without Configure.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type Context, checkValue, withTicks } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context, checkValue } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
+	type Held,
 	PickRow,
 	RowList,
 	SheetFrame,
@@ -13,14 +14,14 @@ import {
 	useAction,
 	useMessages,
 	useSheet,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
-import { type Configure, type LabSettings, RobotKind, SOURCES_MAX, SourceHost, type VoiceChoice, type Voices } from "./contract.ts";
+import { type RobotKind, SOURCES_MAX, SourceHost, type VoiceChoice, type Voices } from "./contract.ts";
 import { playSample, type SampleFrom, stopSample, VoiceList } from "./voice-list.tsx";
 import { AutosaveRow } from "./autosave-row.tsx";
 import { messages } from "./plugin.ts";
+import type { Configure } from "./robot-held.ts";
 
 /** The languages a lab offers (the speech service's Supertonic speaks them; Parakeet hears them). */
 export const LANGUAGES = [
@@ -40,12 +41,18 @@ const SPEEDS = [
 	{ value: "1.2", label: "1.2×" },
 ] as const;
 
+/** What the Settings part reads: the robot's settings (Play gives them). */
+export const SETTINGS_READ = ["settings"] as const;
+
 /** The robot's Settings part. */
-export function RobotSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof RobotKind>) {
-	const settings = useWatch(withTicks(ref, "play")?.settings);
-	const configure = readOnly ? undefined : withTicks(ref, "configure");
-	if (settings === undefined) return null;
-	return <Rows configure={configure} from={{ workspace, kind: "robot", thing }} settings={settings} />;
+export function RobotSettings({
+	workspace,
+	thing,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof RobotKind, typeof SETTINGS_READ>) {
+	const configure = readOnly ? undefined : held.can.configure;
+	return <Rows configure={configure} from={{ workspace, kind: "robot", thing }} held={held} />;
 }
 
 /** The robot's voice sheet. */
@@ -60,18 +67,20 @@ function voiceName(voices: Voices, choice: VoiceChoice | null): string | undefin
 }
 
 
+/** The robot's settings as rows, each applying at once through `configure` (none: read only). */
 function Rows({
-	settings,
+	held,
 	configure,
 	from,
 }: {
-	readonly settings: LabSettings;
+	readonly held: Held<typeof RobotKind.contract, typeof SETTINGS_READ>;
 	readonly configure: Configure | undefined;
 	readonly from: SampleFrom;
 }) {
 	const { t } = useMessages(messages);
+	const { settings } = held.data;
 	const sheet = useSheet();
-	const action = useAction();
+	const action = useAction(held);
 	// Picks apply at once (`set`); a text saves itself (`save`, through its row).
 	const set = configure === undefined ? undefined : (changes: Parameters<Configure["setSettings"]>[0]) =>
 		action.run((ctx) => configure.setSettings(changes, ctx));

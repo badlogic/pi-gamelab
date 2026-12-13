@@ -4,7 +4,8 @@
 
 import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
 import { useEffect, useRef, useState } from "react";
-import { GAME_MESSAGE, type GameId, type Play } from "./contract.ts";
+import { GAME_MESSAGE, type GameId } from "./contract.ts";
+import type { Play } from "./robot-held.ts";
 
 /** What a frame needs of the robot: its single-use game addresses and the error report (Play gives both). */
 type Player = Pick<Play, "gameUrl" | "reportErrors">;

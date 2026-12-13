@@ -6,26 +6,30 @@
 // child" gets a button back to the parent view.
 
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
-import { BACKGROUND_CONTEXT, type Reference, reportError, type SessionId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, reportError, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { useHeld, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { type Held, useHeld, useMessages } from "@earendil-works/p4/v1/web";
 import { useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { Button } from "@earendil-works/elanor-react";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { GameId, LabSettings, Play } from "./contract.ts";
+import type { GameId, LabSettings } from "./contract.ts";
 import { GameFrame } from "./game-frame.tsx";
 import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
 import { ROBOT_FACE, type RobotFaceState, type RobotFaceWebglElement } from "./robot-face.ts";
+import type { Play, RobotHeld } from "./robot-held.ts";
 import { type VoiceChat, VoiceEngine, type VoicePhase } from "./voice/engine.ts";
 
 
-/** What the child's screen gets: robot `play`; `onParent`, a parent's way back to the parent view. */
-type KidProps = { readonly play: Play; readonly onParent?: () => void };
+/**
+ * What the child's screen gets: the robot (`held`) as Play gives it (`play`); `onParent`, a parent's way back to the
+ * parent view.
+ */
+type KidProps = { readonly held: RobotHeld; readonly play: Play; readonly onParent?: () => void };
 
-/** The child's screen of robot `play`: its session's main conversation found first, once the session is there. */
+/** The child's screen of the robot: its session's main conversation found first, once the session is there. */
 export function KidView(props: KidProps) {
-	const session = useWatch(props.play.session) ?? null;
+	const session = props.held.data.session ?? null;
 	return session === null ? <KidScreen {...props} conversation={undefined} session={null} /> : <KidOfSession {...props} session={session} />;
 }
 
@@ -36,17 +40,17 @@ function KidOfSession(props: KidProps & { readonly session: SessionId }) {
 
 /** The child's screen, following the conversation `conversation` of `session` (none while either is unknown). */
 function KidScreen({
+	held,
 	play,
 	onParent,
 	session,
 	conversation,
 }: KidProps & { readonly session: SessionId | null; readonly conversation: ConversationKey | undefined }) {
 	const { t } = useMessages(messages);
-	const settings = useWatch(play.settings);
-	const showing = useWatch(play.showing) ?? null;
-	const games = useWatch(play.games);
+	const { settings, games } = held.data;
+	const showing = held.data.showing ?? null;
 	const voice = useVoice(play, session === null || conversation === undefined ? undefined : { session, conversation }, settings);
-	const shown = showing === null ? undefined : games?.rows.find((row) => row.game === showing);
+	const shown = showing === null ? undefined : games.rows.find((row) => row.game === showing);
 	const updated = useUpdated(showing, shown?.updatedAt);
 	const show = (game: GameId | null) =>
 		play.show({ game }, BACKGROUND_CONTEXT).catch((error: unknown) => reportError("gamelab: show", error, BACKGROUND_CONTEXT));
@@ -66,11 +70,11 @@ function KidScreen({
 				{voice.engine.saying ?? voice.engine.heard ?? ""}
 			</div>
 			<div className={styles.state} data-phase={voice.phase}>
-				{kidWord(settings?.language, voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
+				{kidWord(settings.language, voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
 			</div>
 			{voice.engine.error === undefined ? null : <div className={styles.error}>{voice.engine.error}</div>}
 			<div className={styles.shelf} data-shelf="">
-				{(games?.rows ?? []).map((game) => (
+				{games.rows.map((game) => (
 					<button className={styles.game} data-game-button={game.game} key={game.game} onClick={() => void show(game.game)} type="button">
 						<span>{game.emoji}</span>
 						<span>{game.title}</span>
@@ -80,7 +84,7 @@ function KidScreen({
 			{showing === null ? null : (
 				<div className={styles.player} data-player={showing}>
 					<button
-						aria-label={kidWord(settings?.language, "back")}
+						aria-label={kidWord(settings.language, "back")}
 						className={styles.back}
 						data-close-game=""
 						data-updated={updated ? "" : undefined}
@@ -243,10 +247,11 @@ function webgl(): boolean {
 function useVoice(
 	play: Play,
 	main: { readonly session: SessionId; readonly conversation: ConversationKey } | undefined,
-	settings: LabSettings | undefined,
+	settings: LabSettings,
 ) {
 	const [, changed] = useReducer((count: number) => count + 1, 0);
-	const feed = useHeld(AgentConversation, main);
+	const hold = useHeld(AgentConversation, main, NO_READ);
+	const feed = hold.kind === "ready" ? hold.held : undefined;
 	const now = useRef({ feed, settings });
 	now.current = { feed, settings };
 	const engine = useMemo(
@@ -255,12 +260,12 @@ function useVoice(
 				{ address: async () => (await play.voiceUrl({}, BACKGROUND_CONTEXT)).url },
 				() => chatOf(now.current.feed, now.current.settings),
 				() => {
-					const voice = now.current.settings?.voice ?? null;
+					const voice = now.current.settings.voice;
 					return {
 						engine: voice?.engine ?? "",
 						voice: voice?.voice ?? "",
 						speed: voice?.speed ?? 1,
-						language: now.current.settings?.language,
+						language: now.current.settings.language,
 					};
 				},
 				changed,
@@ -270,7 +275,7 @@ function useVoice(
 	);
 	useEffect(() => () => engine.stop(), [engine]);
 	useEffect(() => engine.rebind(), [engine, feed]);
-	useEffect(() => engine.voiceChanged(), [engine, settings?.voice, settings?.language]);
+	useEffect(() => engine.voiceChanged(), [engine, settings.voice, settings.language]);
 	return {
 		engine,
 		phase: engine.phase,
@@ -283,20 +288,22 @@ function useVoice(
 	};
 }
 
-/** The conversation as the voice uses it: its view, sending as the child, stopping the robot. */
-function chatOf(
-	feed: Reference<typeof AgentConversation> | undefined,
-	settings: LabSettings | undefined,
-): VoiceChat | undefined {
-	if (feed === undefined) return undefined;
-	const send = feed.submit;
-	const stop = feed.abort;
-	if (send === undefined) return undefined;
+/** What the voice reads of the conversation through its hold: nothing (it follows `view` itself, through Read). */
+const NO_READ = [] as const;
+
+/** The conversation as the voice uses it: its view (Read), sending as the child (Send), stopping the robot (Stop). */
+function chatOf(feed: Held<typeof AgentConversation> | undefined, settings: LabSettings): VoiceChat | undefined {
+	const view = feed?.can.read?.view;
+	const send = feed?.can.send?.submit;
+	const stop = feed?.can.stop?.abort;
+	if (view === undefined || send === undefined) return undefined;
 	return {
-		view: feed.view as VoiceChat["view"],
+		// The feed's `view` is Durable's conversation view, sent as `unknown()` (no schema).
+		view: view as VoiceChat["view"],
 		chatMode: false,
-		agentName: settings?.robot ?? "Robo",
-		send: (text, requestId) => send({ parts: [text], requestId }, BACKGROUND_CONTEXT),
+		agentName: settings.robot,
+		// What the child says while the robot works reaches it at its next step, as a press of Send does.
+		send: (text, requestId) => send({ parts: [text], whenBusy: "steer", requestId }, BACKGROUND_CONTEXT),
 		stop: async () => {
 			await stop?.(BACKGROUND_CONTEXT);
 			return { restored: [] };

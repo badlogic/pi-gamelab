@@ -3,7 +3,7 @@
 // (the address with Save, the token set or not with a field for a new one, and whether the service answers with its
 // voices). Only an owner makes or changes one (Manage, Admin of Pi).
 
-import { BACKGROUND_CONTEXT, withTicks } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import {
 	InputRow,
 	type MakeProps,
@@ -14,14 +14,14 @@ import {
 	useMakeState,
 	useMessages,
 	useSheet,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
-import { DEFAULT_SPEECH_URL, SpeechAttempts, SpeechKind, type SpeechManage, type Voices } from "./contract.ts";
+import { DEFAULT_SPEECH_URL, SpeechAttempts, type SpeechKind, type Voices } from "./contract.ts";
 import { AutosaveRow } from "./autosave-row.tsx";
 import { stopSample, VoiceList } from "./voice-list.tsx";
 import { messages } from "./plugin.ts";
+import type { SpeechManage } from "./robot-held.ts";
 
 /** An address the service is reached at. */
 const ADDRESS = /^https?:\/\/[^\s/]+(\/\S*)?$/;
@@ -57,7 +57,7 @@ export function SpeechMake({ onState }: MakeProps<{ url: string; attempt: string
 
 /** `token` staged on the server (`SpeechAttempts.stage`) once it stops changing: its handle, `undefined` until then. */
 function useStaged(token: string): string | undefined {
-	const attempts = useHeld(SpeechAttempts, {});
+	const attempts = useAttempts(true);
 	const [staged, setStaged] = useState<{ token: string; attempt: string } | undefined>(undefined);
 	useEffect(() => {
 		if (attempts === undefined || token === "") return;
@@ -76,17 +76,34 @@ function useStaged(token: string): string | undefined {
 	return staged?.token === token ? staged.attempt : undefined;
 }
 
+/** The owner's token staging, held while `wanted`: its `stage` once ready. */
+function useAttempts(wanted: boolean) {
+	const hold = useHeld(SpeechAttempts, wanted ? NO_PARAMS : undefined, NO_READ);
+	return hold.kind === "ready" ? hold.held.plain : undefined;
+}
+
+/** The staging object's params: one per Pi. */
+const NO_PARAMS = {};
+
+/** The staging object has no state: nothing read. */
+const NO_READ = [] as const;
+
+/** What the Settings part reads: the address and whether a token is set (Read gives both). */
+export const SETTINGS_READ = ["url", "tokenSet"] as const;
+
 /** The Settings part: the address and a new token, each saving itself; whether a token is set; the voices. */
-export function SpeechSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof SpeechKind>) {
+export function SpeechSettings({
+	workspace,
+	thing,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof SpeechKind, typeof SETTINGS_READ>) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
-	const read = withTicks(ref, "read");
-	const manage = readOnly ? undefined : withTicks(ref, "manage");
-	const url = useWatch(read?.url);
-	const tokenSet = useWatch(read?.tokenSet);
-	const attempts = useHeld(SpeechAttempts, manage === undefined ? undefined : {});
+	const manage = readOnly ? undefined : held.can.manage;
+	const { url, tokenSet } = held.data;
+	const attempts = useAttempts(manage !== undefined);
 	const voices = useVoices(manage, url, tokenSet);
-	if (url === undefined || tokenSet === undefined) return null;
 	const count = voices === undefined || voices === null ? voices : voices.engines.reduce((sum, engine) => sum + engine.voices.length, 0);
 	return (
 		<>
@@ -140,14 +157,10 @@ export function SpeechSettings({ workspace, thing, ref, readOnly }: ThingSetting
 const VOICES = "voices";
 
 /** The service's voices, asked again when its address or token changes; null when it doesn't answer. */
-function useVoices(
-	manage: SpeechManage | undefined,
-	url: string | undefined,
-	tokenSet: boolean | undefined,
-): Voices | null | undefined {
+function useVoices(manage: SpeechManage | undefined, url: string, tokenSet: boolean): Voices | null | undefined {
 	const [voices, setVoices] = useState<Voices | null | undefined>(undefined);
 	useEffect(() => {
-		if (manage === undefined || url === undefined) return;
+		if (manage === undefined) return;
 		let gone = false;
 		setVoices(undefined);
 		manage.listVoices({}, BACKGROUND_CONTEXT).then(

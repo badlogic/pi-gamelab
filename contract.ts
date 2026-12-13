@@ -26,7 +26,6 @@ import {
 	str,
 	union,
 	viewer,
-	type WithTicks,
 } from "@earendil-works/p4/v1";
 import { ModelChoiceOrNull } from "@earendil-works/p4/v1/sessions";
 import { gamelabPlugin, messages } from "./plugin.ts";
@@ -212,10 +211,6 @@ export const RobotKind = gamelabPlugin.thing("robot", {
 });
 export type RobotId = IdOf<typeof RobotKind>;
 
-/** The robot as Play gives it (the child), as Configure gives it (a parent: Play's and Make games' members too). */
-export type Play = WithTicks<typeof RobotKind.contract, readonly ["play"]>;
-export type Configure = WithTicks<typeof RobotKind.contract, readonly ["configure"]>;
-export type SpeechManage = WithTicks<typeof SpeechKind.contract, readonly ["manage"]>;
 export const RobotId = str<RobotId>();
 
 /** The speech service (sts-server): its address and whether its token is set (the token never leaves the server). */
