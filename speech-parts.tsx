@@ -10,6 +10,7 @@ import {
 	RowList,
 	SheetFrame,
 	type ThingSettingsProps,
+	useAction,
 	useHeld,
 	useMakeState,
 	useMessages,
@@ -103,6 +104,9 @@ export function SpeechSettings({
 	const manage = readOnly ? undefined : held.can.manage;
 	const { url, tokenSet } = held.data;
 	const attempts = useAttempts(manage !== undefined);
+	// A new token's first step, staging it on the staging object: its own action on that object, so a save out keeps it
+	// held as the row's keeps the speech service.
+	const staging = useAction(attempts);
 	const voices = useVoices(manage, url, tokenSet);
 	const count = voices === undefined || voices === null ? voices : voices.engines.reduce((sum, engine) => sum + engine.voices.length, 0);
 	return (
@@ -124,8 +128,10 @@ export function SpeechSettings({
 					data={{ "data-speech-new-token": "" }}
 					label={t("tokenNew")}
 					save={async (token, ctx) => {
-						const { attempt } = await attempts.stage({ token }, ctx);
-						await manage.setToken({ attempt }, ctx);
+						const staged = await staging.overlap((stageCtx) => attempts.stage({ token }, stageCtx));
+						// Refused: the save is too, with the staging's words.
+						if (staged.kind === "failed") throw new Error(staged.error);
+						await manage.setToken({ attempt: staged.value.attempt }, ctx);
 					}}
 					secret
 					value=""

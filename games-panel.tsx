@@ -100,7 +100,8 @@ export function GamesPanel({
 					{t("more")}
 				</Button>
 			) : null}
-			<ErrorLine text={showingRobot.error ?? paging.error} />
+			<ErrorLine text={showingRobot.error} />
+			<ErrorLine text={paging.error} />
 		</div>
 	);
 }
@@ -230,7 +231,9 @@ export function GameSheet({
 							/>
 							<ActionRow danger data={{ "data-game-delete": id }} Icon={DeleteIcon} label={t("delete")} onChoose={() => setAsking(true)} />
 						</RowList>
-						<ErrorLine text={showing.error ?? undoing.error ?? hiding.error} />
+						<ErrorLine text={showing.error} />
+						<ErrorLine text={undoing.error} />
+						<ErrorLine text={hiding.error} />
 					</>
 				)}
 			</RowSheet>

@@ -1,5 +1,6 @@
 // The Games tab's controls (`games-panel.tsx`) on page stand-ins: Show the robot and More are acts of their own, as are
-// a game sheet's Show, Undo and its hide switch: one pressed while another's call is out still goes, either way round.
+// a game sheet's Show, Undo and its hide switch: one pressed while another's call is out still goes, either way round,
+// and each says its own refusal.
 // Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test test/games-panel.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -95,4 +96,26 @@ describe("a game's sheet", () => {
 			assert.deepEqual(page.errors, []);
 		});
 	}
+});
+
+// Astra, ERNDL-1793 round 2: Show the robot's refusal stayed on screen over More's, since one line showed the first.
+describe("the Games tab's refusals", () => {
+	it("says each control's own refusal: Show the robot's and More's both", async () => {
+		const configure = {
+			show: async () => {
+				throw new Error("Show failed");
+			},
+			more: async () => {
+				throw new Error("More failed");
+			},
+		} as unknown as Configure;
+		page.render(<GamesPanel configure={configure} gameHref={() => "#"} held={HELD} onMore={() => {}} />);
+		await waitFor(() => assert.ok(document.querySelector("[data-show-robot]") !== null));
+		await page.user.click(document.querySelector<HTMLElement>("[data-show-robot]")!);
+		await page.screen.findByText("Show failed");
+		await page.user.click(document.querySelector<HTMLElement>("[data-games-more]")!);
+		await page.screen.findByText("More failed");
+		assert.ok(document.body.textContent?.includes("Show failed"), "Show the robot's refusal stays under it");
+		assert.deepEqual(page.errors, []);
+	});
 });

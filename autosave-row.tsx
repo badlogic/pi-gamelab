@@ -3,7 +3,7 @@
 // a quiet "Saving…" or "Saved" at its end, a refusal or an invalid value under it with the text kept (the next
 // keystroke or leaving tries again). The field follows the stored value while the person isn't editing it.
 
-import { ErrorLine, InputRow, useAction, useMessages, ValueRow } from "@earendil-works/p4/v1/web";
+import { ErrorLine, InputRow, type Owned, useAction, useMessages, ValueRow } from "@earendil-works/p4/v1/web";
 import type { Context } from "@earendil-works/p4/v1";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messages } from "./plugin.ts";
@@ -26,7 +26,7 @@ export function AutosaveRow({
 }: {
 	readonly label: string;
 	/** The object `save` writes to (a tick of it): while a save is out, the page keeps it held. */
-	readonly of?: Parameters<typeof useAction>[0];
+	readonly of?: Owned;
 	/** The stored value (a secret's: `""`, the field starting empty). */
 	readonly value: string;
 	/** Stores `text`; `undefined`: read only. */
@@ -60,7 +60,9 @@ export function AutosaveRow({
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	useEffect(() => {
 		stored.current = value;
-		if (!editing.current) setText(value);
+		// The field follows the stored value while the person isn't editing and no save is out: an earlier save landing
+		// while a newer one is on its way (a revert) never puts its text back in the field.
+		if (!editing.current && saving.current === undefined) setText(value);
 	}, [value]);
 	const commit = useCallback(() => {
 		clearTimeout(timer.current);
