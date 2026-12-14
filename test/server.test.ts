@@ -226,6 +226,19 @@ describe("the game route", () => {
 		assert.match(answer.body, /<head><script>\(\(\) => \{/);
 	});
 
+	it("shows the latest pick: one made while an earlier pick still checks its game wins", async () => {
+		// The game's pick checks the game and clears its errors before it shows; the robot's (null) shows at once, so
+		// without the order kept the game's pick, asked first, would show last.
+		await asHolder(child, async (ref, ctx) => {
+			await Promise.all([ref.show!({ game: shown }, ctx), ref.show!({ game: null }, ctx)]);
+		});
+		const row = await t.host.root(
+			async (ctx) => (await (await ctx.get(LabStore, {})).robots.one.page({ robot }, 1, ctx)).items[0],
+			context,
+		);
+		assert.equal(row?.showing, "");
+	});
+
 	it("keeps a hidden game from the child, not from the parent, and every game from a stranger", async () => {
 		assert.equal((await get(`${GAME_PATH}/${lab}/${robot}/${hidden}`, child)).status, 404);
 		assert.equal((await get(`${GAME_PATH}/${lab}/${robot}/${hidden}`, parent)).status, 200);

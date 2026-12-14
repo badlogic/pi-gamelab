@@ -175,6 +175,9 @@ export default defineFacet((host) => {
 				if (page === null || (page.hidden && !configures)) throw invalid("args", `gamelab: no game ${game}`);
 				return page;
 			};
+			// The shows asked of this robot so far: a show asked while an earlier one checks its game wins (the child's
+			// picks overlap; the latest one asked is the one shown).
+			let shows = 0;
 			const settingsNow = async (ctx: Ctx): Promise<LabSettings> => {
 				const found = (await store.robots.one.page({ robot: thing }, 1, ctx)).items[0];
 				if (found === undefined) throw invalid("args", `gamelab: no robot ${thing}`);
@@ -203,11 +206,12 @@ export default defineFacet((host) => {
 					return { rows: rows.slice(0, GAMES_PAGE), more: page.items.length > GAMES_PAGE };
 				},
 				show: async ({ game }, ctx) => {
+					const asked = ++shows;
 					if (game !== null) {
 						await visible(game, ctx);
 						await store.clearErrors({ robot: thing, game }, ctx);
 					}
-					await store.setShowing({ robot: thing, showing: game ?? "" }, ctx);
+					if (asked === shows) await store.setShowing({ robot: thing, showing: game ?? "" }, ctx);
 					return null;
 				},
 				gameUrl: async ({ game }, ctx) => {

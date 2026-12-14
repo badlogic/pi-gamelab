@@ -56,4 +56,58 @@ describe("the Speech service's make form", () => {
 		await page.user.type(token, "y");
 		await waitFor(() => assert.equal(stages, 2, "the next edit stages again"));
 	});
+
+	// Astra, milestone 5: typing back to an earlier token showed that token's earlier answer (a refusal, or a single-use
+	// attempt already gone) while its new staging was still out.
+	for (const end of ["refused", "staged"] as const) {
+		it(`waits for the new staging after an edit back to an earlier token, never its earlier ${end} answer`, async () => {
+			let stages = 0;
+			const second = Promise.withResolvers<{ attempt: string }>();
+			page = await pageStandIns(
+				{
+					builtIns: ["things"],
+					allowWarnings: "a refused staging is reported",
+					serve: [
+						{
+							serve: (host) =>
+								host.serve(
+									SpeechAttempts,
+									() => ({
+										stage: async () => {
+											stages++;
+											if (stages > 1) return second.promise;
+											if (end === "refused") throw new Error("refused x");
+											return { attempt: "attempt 1" };
+										},
+									}),
+									{ admit: () => constant(allow({})) },
+								),
+						},
+					],
+				},
+				context,
+			);
+			const states: MakeState<{ url: string; attempt: string }>[] = [];
+			page.render(
+				<SpeechMake blocked={false} onState={(state) => void states.push(state)} workspace={ids.workspace("pi")} />,
+			);
+			const token = await waitFor(() => {
+				const field = document.querySelector<HTMLInputElement>("input[type=password]");
+				assert.ok(field !== null, "the token's field");
+				return field;
+			});
+			await page.user.type(token, "x");
+			await waitFor(() => assert.notEqual(states.at(-1)?.kind, "waiting"));
+			// Typed and taken back within the pause: x again, a new staging of it asked.
+			await page.user.type(token, "y{Backspace}");
+			await waitFor(() => assert.equal(stages, 2, "x staged again"));
+			const whileOut = states.at(-1);
+			second.resolve({ attempt: "attempt 2" });
+			await waitFor(() => {
+				const last = states.at(-1);
+				assert.ok(last?.kind === "ready" && last.input.attempt === "attempt 2");
+			});
+			assert.equal(whileOut?.kind, "waiting", "the earlier answer for x never shows");
+		});
+	}
 });

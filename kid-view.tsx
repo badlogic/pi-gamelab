@@ -85,13 +85,15 @@ function KidScreen({
 	const showing = held.data.showing ?? null;
 	const shown = showing === null ? undefined : games.rows.find((row) => row.game === showing);
 	const updated = useUpdated(showing, shown?.updatedAt);
-	const { run } = useAction(held);
+	// A pick while the last one is out goes too (`overlap`), as each tap did before; the robot shows the latest one asked
+	// (its `show`).
+	const { overlap } = useAction(play);
 	const show = useCallback(
 		(game: GameId | null) =>
-			void run((ctx) => play.show({ game }, ctx)).then((shown) => {
+			void overlap((ctx) => play.show({ game }, ctx)).then((shown) => {
 				if (shown.kind === "failed") reportError("gamelab: show", shown.error);
 			}),
-		[play, run],
+		[play, overlap],
 	);
 	return (
 		<div className={styles.kid} data-kid="">
@@ -326,18 +328,19 @@ function useVoice(
 	const [, changed] = useReducer((count: number) => count + 1, 0);
 	const hold = useHeld(AgentConversation, main, NO_READ);
 	const feed = hold.kind === "ready" ? hold.held : undefined;
-	// The voice's calls (its room, sends, stops, the view's watch) may be out together, a send while one is out included
-	// (`overlap`, as the composer's).
+	// The conversation's calls (sends, stops, the view's watch) may be out together, a send while one is out included
+	// (`overlap`, as the composer's), of the feed; the room's address is the robot's, of `play`.
 	const { overlap: run } = useAction(feed);
-	// What the engine reads when it acts (after the commit): the latest feed, settings and run.
-	const now = useRef({ feed, settings, run });
+	const { overlap: room } = useAction(play);
+	// What the engine reads when it acts (after the commit): the latest feed, settings and runs.
+	const now = useRef({ feed, settings, run, room });
 	useLayoutEffect(() => {
-		now.current = { feed, settings, run };
+		now.current = { feed, settings, run, room };
 	});
 	const engine = useMemo(
 		() =>
 			new VoiceEngine(
-				{ address: async () => (await valueOf(now.current.run, (ctx) => play.voiceUrl({}, ctx))).url },
+				{ address: async () => (await valueOf(now.current.room, (ctx) => play.voiceUrl({}, ctx))).url },
 				() => chatOf(now.current.feed, now.current.settings, now.current.run),
 				() => {
 					const voice = now.current.settings.voice;

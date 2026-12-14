@@ -110,6 +110,31 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/game-frame.test.tsx"],
 		fails: "a refused game's words in the frame",
 	},
+	{
+		rule: "a game picked while the last pick is out goes too (overlap, never busy) (ERNDL-1789)",
+		file: "kid-view.tsx",
+		find: "const { overlap } = useAction(play);\n\tconst show",
+		replace: "const { run: overlap } = useAction(play);\n\tconst show",
+		tests: ["test/kid-view.test.tsx"],
+		fails: "the second pick went while the first was out",
+	},
+	{
+		rule: "a staging's answer shows only for the request asked now, not an earlier one of the same token (ERNDL-1789)",
+		file: "speech-parts.tsx",
+		find: "return request !== undefined && staged?.request === request ? staged.staging : WAITING;",
+		replace:
+			"return request !== undefined && staged !== undefined && (staged.request as typeof request).token === request.token ? staged.staging : WAITING;",
+		tests: ["test/speech-parts.test.tsx"],
+		fails: "the earlier answer for x never shows",
+	},
+	{
+		rule: "the robot shows the latest pick asked, not the last one to finish checking its game (ERNDL-1789)",
+		file: "server.ts",
+		find: "if (asked === shows) await store.setShowing",
+		replace: "await store.setShowing",
+		tests: ["test/server.test.ts"],
+		fails: "shows the latest pick",
+	},
 ];
 
 const HERE = fileURLToPath(new URL("../", import.meta.url));

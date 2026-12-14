@@ -16,7 +16,7 @@ import {
 	useSheet,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { DEFAULT_SPEECH_URL, SpeechAttempts, type SpeechKind, type Voices } from "./contract.ts";
 import { AutosaveRow } from "./autosave-row.tsx";
 import { stopSample, VoiceList } from "./voice-list.tsx";
@@ -67,22 +67,27 @@ const WAITING: Staging = { kind: "waiting" };
 
 /**
  * `token` staged on the server (`SpeechAttempts.stage`) once it stops changing: its handle, or the refusal's words, for
- * that token only (an answer for an older token, or after another edit, is dropped).
+ * the staging asked now only. Each edit is a new request (one object per `attempts` and token, so typing back to an
+ * earlier token asks again): an answer to an earlier request, also one for the same text, never shows.
  */
 function useStaged(token: string): Staging {
 	const attempts = useAttempts(true);
-	const [staged, setStaged] = useState<{ readonly token: string; readonly staging: Staging }>();
+	const request = useMemo(
+		() => (attempts === undefined || token === "" ? undefined : { attempts, token }),
+		[attempts, token],
+	);
+	const [staged, setStaged] = useState<{ readonly request: object; readonly staging: Staging }>();
 	// Each token's staging goes at once, an older one's answer dropped (`overlap`).
 	const action = useAction(attempts);
 	const run = useEffectEvent(action.overlap);
 	useEffect(() => {
-		if (attempts === undefined || token === "") return;
+		if (request === undefined) return;
 		let gone = false;
 		const timer = setTimeout(() => {
-			void run((ctx) => attempts.stage({ token }, ctx)).then((answer) => {
+			void run((ctx) => request.attempts.stage({ token: request.token }, ctx)).then((answer) => {
 				if (gone) return;
 				setStaged({
-					token,
+					request,
 					staging:
 						answer.kind === "done"
 							? { kind: "staged", attempt: answer.value.attempt }
@@ -94,8 +99,8 @@ function useStaged(token: string): Staging {
 			gone = true;
 			clearTimeout(timer);
 		};
-	}, [attempts, token]);
-	return staged?.token === token ? staged.staging : WAITING;
+	}, [request]);
+	return request !== undefined && staged?.request === request ? staged.staging : WAITING;
 }
 
 /** The owner's token staging, held while `wanted`: its `stage` once ready. */

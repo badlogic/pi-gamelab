@@ -5,13 +5,13 @@
 // refused address shows its words in the frame's place, for that game and revision.
 
 import { reportError } from "@earendil-works/p4/v1";
-import { ErrorLine, useAction } from "@earendil-works/p4/v1/web";
+import { ErrorLine, type Owned, useAction } from "@earendil-works/p4/v1/web";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { GAME_MESSAGE, type GameId } from "./contract.ts";
 import type { Play } from "./robot-held.ts";
 
 /** What a frame needs of the robot: its single-use game addresses and the error report (Play gives both). */
-type Player = Pick<Play, "gameUrl" | "reportErrors">;
+type Player = Owned & Pick<Play, "gameUrl" | "reportErrors">;
 
 /**
  * `game` of `player`'s robot in a frame filling its place, at its `revision` (when it was last changed): a new revision
@@ -33,7 +33,8 @@ export function GameFrame({
 		{ readonly kind: "url"; readonly url: string } | { readonly kind: "failed"; readonly error: string }
 	>();
 	const frame = useRef<HTMLIFrameElement>(null);
-	const action = useAction();
+	// Of the robot: held while an address or a report is out.
+	const action = useAction(player);
 	// A new game's or revision's address is asked at once, the one before dropped (`overlap`).
 	const run = useEffectEvent(action.overlap);
 	useEffect(() => {
