@@ -4,7 +4,7 @@
 // person; one plays at a time, a new one stopping the one before.
 
 import { BACKGROUND_CONTEXT, reportError, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/p4/v1";
-import { CheckIcon, ChoiceList, ChoiceRow, RowHeading, useMessages } from "@earendil-works/p4/v1/web";
+import { CheckIcon, RowList, ChoiceRow, RowHeading, useMessages } from "@earendil-works/p4/v1/web";
 import { SAMPLE_PATH, type VoiceChoice, type Voices } from "./contract.ts";
 import { messages } from "./plugin.ts";
 
@@ -86,7 +86,7 @@ export function VoiceList({
 	return (
 		<div data-voice-list="">
 			{onSelect === undefined ? null : (
-				<ChoiceList>
+				<RowList>
 					<ChoiceRow
 						current={selected === null || selected === undefined}
 						data={{ "data-voice-row": "" }}
@@ -95,12 +95,12 @@ export function VoiceList({
 						name={t("voiceDefault")}
 						onChoose={() => onSelect(null)}
 					/>
-				</ChoiceList>
+				</RowList>
 			)}
 			{engines.map((engine) => (
 				<div key={engine.id}>
 					<RowHeading>{engine.name}</RowHeading>
-					<ChoiceList>
+					<RowList>
 						{engine.voices.map((voice) => {
 							const choice = { engine: engine.id, voice: voice.id, speed };
 							const chosen = selected?.engine === engine.id && selected.voice === voice.id;
@@ -119,7 +119,7 @@ export function VoiceList({
 								/>
 							);
 						})}
-					</ChoiceList>
+					</RowList>
 				</div>
 			))}
 		</div>
