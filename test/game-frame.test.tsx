@@ -74,8 +74,9 @@ describe("a game's frame", () => {
 			return address.promise;
 		};
 		page.render(<Framed gameUrl={gameUrl} />);
-		// Asked at the mount (again at StrictMode's replayed mount, the first ask dropped but still out).
-		await waitFor(() => assert.ok(asked >= 1, "the address asked"));
+		// Asked at the mount and again at StrictMode's replayed mount (the page stand-ins render in StrictMode): the first
+		// ask dropped by the frame, still out.
+		await waitFor(() => assert.equal(asked, 2, "the address asked, again by StrictMode's replayed mount"));
 		// The frame gone, then more places let go than may linger: a robot nothing kept would be released now.
 		await pastLinger(page);
 		assert.equal(released(page, SpeechAttempts.name), false, "the robot held while its address is out");
