@@ -26,7 +26,7 @@ export default defineFacet((_host, self) => {
 		description: "Game lab: the games you make for the child (self-contained HTML pages) and the child's screen.",
 		tools: () => [list, read, make, rewrite, edit, undo, open, close, errors],
 	});
-	thingHarness(self, RobotKind, (things) => ({ prompt: robotSection(things) }));
+	thingHarness(self, RobotKind, (things) => ({ prompt: [robotSection(things)] }));
 });
 
 /** demo__gamelab__robot__list: the child's games, a page at a time. */
