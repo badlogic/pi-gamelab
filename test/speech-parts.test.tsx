@@ -48,8 +48,9 @@ describe("the Speech service's make form", () => {
 			return field;
 		});
 		await page.user.type(token, "x");
-		// Told three times: the token missing, waiting for its staging, then what the staging's answer makes of it.
-		await waitFor(() => assert.equal(states.length, 3));
+		// Told the token missing (twice under StrictMode's replayed mount), waiting for its staging, then what the
+		// staging's answer makes of it.
+		await waitFor(() => assert.equal(states.at(-2)?.kind, "waiting", "waited for the staging"));
 		const last = states.at(-1);
 		assert.equal(last?.kind, "missing", "the refusal is the form's line");
 		assert.ok(last?.kind === "missing" && /staging refused/.test(last.line), "in the refusal's words");
@@ -97,7 +98,17 @@ describe("the Speech service's make form", () => {
 				return field;
 			});
 			await page.user.type(token, "x");
-			await waitFor(() => assert.notEqual(states.at(-1)?.kind, "waiting"));
+			// x's first answer shown (by what it says, not by how many states came: StrictMode's replayed mount tells
+			// one more).
+			await waitFor(() => {
+				const last = states.at(-1);
+				assert.ok(
+					end === "refused"
+						? last?.kind === "missing" && /refused x/.test(last.line)
+						: last?.kind === "ready" && last.input.attempt === "attempt 1",
+					"x's first answer shown",
+				);
+			});
 			// Typed and taken back within the pause: x again, a new staging of it asked.
 			await page.user.type(token, "y{Backspace}");
 			await waitFor(() => assert.equal(stages, 2, "x staged again"));
