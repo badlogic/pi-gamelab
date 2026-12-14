@@ -128,7 +128,6 @@ export function ParentView({
 					child={settings.child}
 					configure={configure}
 					game={sheetGame}
-					held={held}
 					onClose={() => setSheet(undefined)}
 					onPlay={() => route.go({ kind: "game", game: sheetGame.game })}
 				/>

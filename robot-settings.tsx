@@ -93,9 +93,10 @@ function Rows({
 	return (
 		<Stack gap="xxSmall">
 			<RowList data={{ "data-robot-settings": "" }}>
-				<AutosaveRow label={t("robot")} save={save && ((robot, ctx) => save({ robot }, ctx))} value={settings.robot} />
-				<AutosaveRow label={t("child")} save={save && ((child, ctx) => save({ child }, ctx))} value={settings.child} />
+				<AutosaveRow label={t("robot")} of={configure} save={save && ((robot, ctx) => save({ robot }, ctx))} value={settings.robot} />
+				<AutosaveRow label={t("child")} of={configure} save={save && ((child, ctx) => save({ child }, ctx))} value={settings.child} />
 				<AutosaveRow
+					of={configure}
 					check={(age) => (/^\d{0,2}$/.test(age) && Number(age) <= 18 ? undefined : t("ageInvalid"))}
 					label={t("age")}
 					save={save && ((age, ctx) => save({ age: age === "" ? 0 : Number(age) }, ctx))}
@@ -134,6 +135,7 @@ function Rows({
 					/>
 				)}
 				<AutosaveRow
+					of={configure}
 					check={(text) => {
 						const wrong = hostsOf(text).find((host) => checkValue(SourceHost, host) !== undefined);
 						return wrong === undefined ? undefined : t("sourcesInvalid", wrong);

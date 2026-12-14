@@ -1,7 +1,7 @@
 // The autosaving text row on page stand-ins: typing saves 800 ms after the last keystroke, never earlier, also when the
 // parent renders it again with new callbacks; a secret field saves only on Enter or leaving it; a commit saves once,
 // also when Enter and leaving the field come while its save is out; a later text committed while a save is out saves
-// too. Run with `node --conditions=source --import
+// too, a text typed back to the stored value included. Run with `node --conditions=source --import
 // @earendil-works/p4/v1/testing/page --test test/autosave-row.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -80,12 +80,50 @@ describe("a text row", () => {
 
 // ERNDL-1793: the row's saves overlap (`overlap`): a later text never waits on the save that is out, nor is dropped.
 describe("a text committed while the last one's save is out", () => {
+	/** The row over the stored `value`, its first save held until `first` resolves, the others answered at once. */
+	function held(value: string, first: Promise<void>) {
+		const sent: string[] = [];
+		page.render(
+			<AutosaveRow
+				label="Robot"
+				save={async (text) => {
+					sent.push(text);
+					if (sent.length === 1) await first;
+				}}
+				value={value}
+			/>,
+		);
+		return sent;
+	}
+
 	it("saves too, after it: nothing typed is lost", async () => {
-		page.render(<Parent />);
+		const first = Promise.withResolvers<void>();
+		const sent = held("", first.promise);
 		const field = await page.screen.findByLabelText("Robot");
-		await page.user.type(field, "Robo{Enter}");
-		await page.user.type(field, "t{Enter}");
-		await waitFor(() => assert.deepEqual(saves, ["Robo", "Robot"]), { timeout: 2000 });
+		try {
+			await page.user.type(field, "Robo{Enter}");
+			await waitFor(() => assert.deepEqual(sent, ["Robo"]));
+			await page.user.type(field, "t{Enter}");
+			await waitFor(() => assert.deepEqual(sent, ["Robo", "Robot"], "the second save went with the first still out"));
+		} finally {
+			first.resolve();
+		}
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, ERNDL-1793 round 1: typed back to the stored text while another was on its way, the revert was dropped.
+	it("saves a text typed back to the stored value while another is on its way (a revert)", async () => {
+		const first = Promise.withResolvers<void>();
+		const sent = held("Robo", first.promise);
+		const field = await page.screen.findByLabelText("Robot");
+		try {
+			await page.user.type(field, "t{Enter}");
+			await waitFor(() => assert.deepEqual(sent, ["Robot"]));
+			await page.user.keyboard("{Backspace}{Enter}");
+			await waitFor(() => assert.deepEqual(sent, ["Robot", "Robo"], "the revert went, after the first"));
+		} finally {
+			first.resolve();
+		}
 		assert.deepEqual(page.errors, []);
 	});
 });

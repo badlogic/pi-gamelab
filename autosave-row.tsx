@@ -14,6 +14,7 @@ const SAVE_AFTER = 800;
 /** A text setting: `save` stores a value `check` passes (`check` answers the line saying why not, else `undefined`). */
 export function AutosaveRow({
 	label,
+	of,
 	value,
 	save,
 	check,
@@ -24,6 +25,8 @@ export function AutosaveRow({
 	data,
 }: {
 	readonly label: string;
+	/** The object `save` writes to (a tick of it): while a save is out, the page keeps it held. */
+	readonly of?: Parameters<typeof useAction>[0];
 	/** The stored value (a secret's: `""`, the field starting empty). */
 	readonly value: string;
 	/** Stores `text`; `undefined`: read only. */
@@ -37,16 +40,20 @@ export function AutosaveRow({
 	readonly data?: Record<`data-${string}`, string>;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(of);
 	// Each save counts, a later text's while the last one's save is out too (`overlap`, never busy).
-	const run = action.overlap;
+	const { overlap } = action;
 	const [text, setText] = useState(value);
 	const [saved, setSaved] = useState(false);
 	const [invalid, setInvalid] = useState<string | undefined>(undefined);
 	// What the store holds as far as this field knows: a text equal to it has nothing to save.
 	const stored = useRef(value);
-	// The value a save is out for: a commit of the same text while it runs (a blur after Enter) saves nothing again.
-	const saving = useRef<string | undefined>(undefined);
+	// The newest save out, by its number: a commit of the same text while it runs (a blur after Enter) saves nothing
+	// again, and an older save ending never clears a newer one's.
+	const saving = useRef<{ readonly n: number; readonly text: string } | undefined>(undefined);
+	// How many saves this field started, and the number of the newest one that landed (what `stored` holds).
+	const saves = useRef(0);
+	const landed = useRef(0);
 	const editing = useRef(false);
 	const latest = useRef(text);
 	latest.current = text;
@@ -59,27 +66,34 @@ export function AutosaveRow({
 		clearTimeout(timer.current);
 		const next = normalize(latest.current);
 		if (save === undefined || (secret && next === "")) return;
-		if (next === stored.current) {
+		// What the store holds once the saves out landed: the newest one's text, else what it holds now. A text back to
+		// the stored value while another is on its way (a revert) is a save of its own.
+		const out = saving.current;
+		if (next === (out?.text ?? stored.current)) {
 			// Nothing to save: the field shows the value as stored ("…/" typed, "…" stored).
-			if (!secret) setText(next);
+			if (!secret && out === undefined) setText(next);
 			return;
 		}
-		if (next === saving.current) return;
 		const why = check?.(next);
 		setInvalid(why);
 		if (why !== undefined) return;
-		saving.current = next;
-		void run(async (ctx) => {
+		const mine = { n: ++saves.current, text: next };
+		saving.current = mine;
+		void overlap(async (ctx) => {
 			await save(next, ctx);
-			stored.current = next;
+			// Only a newer landing says what the store holds: an older save ending after it changes nothing.
+			if (mine.n > landed.current) {
+				landed.current = mine.n;
+				stored.current = next;
+			}
 			setSaved(true);
 			// A secret's field clears once stored; another shows the value as stored, unless the person typed on since.
 			if (secret) setText("");
 			else if (normalize(latest.current) === next) setText(next);
 		}).then(() => {
-			if (saving.current === next) saving.current = undefined;
+			if (saving.current === mine) saving.current = undefined;
 		});
-	}, [save, check, normalize, secret, run]);
+	}, [save, check, normalize, secret, overlap]);
 	// The latest commit, for the timer and for leaving: a parent's new callbacks never commit early.
 	const latestCommit = useRef(commit);
 	latestCommit.current = commit;

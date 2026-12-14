@@ -45,7 +45,9 @@ export function GamesPanel({
 	const { t, locale } = useMessages(messages);
 	const { settings, games: list } = held.data;
 	const showing = held.data.showing ?? null;
-	const action = useAction(held);
+	// One action per control: Show the robot and More are acts of their own, neither busy by the other.
+	const showingRobot = useAction(configure);
+	const paging = useAction(configure);
 	const when = useMemo(() => agoIn(locale), [locale]);
 	const shown = showing === null ? undefined : list.rows.find((row) => row.game === showing);
 	return (
@@ -64,7 +66,7 @@ export function GamesPanel({
 						density="compact"
 						hierarchy="tertiary"
 						iconStart={<SmartToyIcon />}
-						onClick={() => action.run((ctx) => configure.show({ game: null }, ctx))}
+						onClick={() => showingRobot.run((ctx) => configure.show({ game: null }, ctx))}
 					>
 						{t("showRobot")}
 					</Button>
@@ -94,11 +96,11 @@ export function GamesPanel({
 				</div>
 			)}
 			{list.moreAfter ? (
-				<Button data-games-more="" hierarchy="tertiary" onClick={() => action.run((ctx) => configure.more(ctx))}>
+				<Button data-games-more="" hierarchy="tertiary" onClick={() => paging.run((ctx) => configure.more(ctx))}>
 					{t("more")}
 				</Button>
 			) : null}
-			<ErrorLine text={action.error} />
+			<ErrorLine text={showingRobot.error ?? paging.error} />
 		</div>
 	);
 }
@@ -156,14 +158,12 @@ const GameCard = memo(function GameCard({
 
 /** A game's sheet: every action for it, Delete last behind the one confirm. */
 export function GameSheet({
-	held,
 	configure,
 	game,
 	child,
 	onPlay,
 	onClose,
 }: {
-	readonly held: RobotHeld;
 	readonly configure: Configure;
 	readonly game: GameRow;
 	readonly child: string;
@@ -172,7 +172,10 @@ export function GameSheet({
 	readonly onClose: () => void;
 }) {
 	const { t, locale } = useMessages(messages);
-	const action = useAction(held);
+	// One action per control: Show, Undo and the hide switch are acts of their own, none busy by another.
+	const showing = useAction(configure);
+	const undoing = useAction(configure);
+	const hiding = useAction(configure);
 	const [asking, setAsking] = useState(false);
 	const Icon = useMemo(() => emojiIcon(game.emoji), [game.emoji]);
 	const id = game.game;
@@ -196,7 +199,7 @@ export function GameSheet({
 								Icon={ComputerIcon}
 								label={t("showOnScreen", child)}
 								onChoose={() =>
-									action.run(async (ctx) => {
+									showing.run(async (ctx) => {
 										await configure.show({ game: id }, ctx);
 										close();
 									})
@@ -210,7 +213,7 @@ export function GameSheet({
 									Icon={HistoryIcon}
 									label={t("undo")}
 									onChoose={() =>
-										action.run(async (ctx) => {
+										undoing.run(async (ctx) => {
 											await configure.undoGame({ game: id }, ctx);
 											close();
 										})
@@ -223,11 +226,11 @@ export function GameSheet({
 								data={{ "data-game-hide": id }}
 								Icon={VisibilityOffIcon}
 								label={t("hiddenFrom", child)}
-								onChange={(hidden) => action.overlap((ctx) => configure.hideGame({ game: id, hidden }, ctx))}
+								onChange={(hidden) => hiding.overlap((ctx) => configure.hideGame({ game: id, hidden }, ctx))}
 							/>
 							<ActionRow danger data={{ "data-game-delete": id }} Icon={DeleteIcon} label={t("delete")} onChoose={() => setAsking(true)} />
 						</RowList>
-						<ErrorLine text={action.error} />
+						<ErrorLine text={showing.error ?? undoing.error ?? hiding.error} />
 					</>
 				)}
 			</RowSheet>

@@ -109,6 +109,7 @@ export function SpeechSettings({
 		<>
 		<RowList data={{ "data-speech-settings": "" }}>
 			<AutosaveRow
+				of={manage}
 				check={(text) => (ADDRESS.test(text) ? undefined : t("addressInvalid"))}
 				data={{ "data-speech-address": "" }}
 				label={t("address")}
@@ -119,6 +120,7 @@ export function SpeechSettings({
 			<ValueRow data={{ "data-speech-token": String(tokenSet) }} label={t("token")} value={tokenSet ? t("tokenSet") : t("tokenNotSet")} />
 			{manage === undefined || attempts === undefined ? null : (
 				<AutosaveRow
+					of={manage}
 					data={{ "data-speech-new-token": "" }}
 					label={t("tokenNew")}
 					save={async (token, ctx) => {
