@@ -8,7 +8,7 @@
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import { BACKGROUND_CONTEXT, reportError, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { type Held, useHeld, useMessages } from "@earendil-works/p4/v1/web";
+import { ErrorLine, type Held, useHeld, useMessages } from "@earendil-works/p4/v1/web";
 import { useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { Button } from "@earendil-works/elanor-react";
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -33,9 +33,15 @@ export function KidView(props: KidProps) {
 	return session === null ? <KidScreen {...props} conversation={undefined} session={null} /> : <KidOfSession {...props} session={session} />;
 }
 
-/** The child's screen once the robot's session is there: its main conversation, as the session's agent names it. */
+/**
+ * The child's screen once the robot's session is there: its main conversation, as the session's agent names it (none
+ * while it loads; where it can't be had, said above the screen: Not available, or the failure's words).
+ */
 function KidOfSession(props: KidProps & { readonly session: SessionId }) {
-	return <KidScreen {...props} conversation={useMainConversation(props.session)} />;
+	const { t } = useMessages(messages);
+	const main = useMainConversation(props.session);
+	const said = main.kind === "unavailable" ? t("notAvailable") : main.kind === "failed" ? main.error : undefined;
+	return <KidScreen {...props} conversation={main.kind === "ready" ? main.main : undefined} said={said} />;
 }
 
 /**
@@ -48,7 +54,13 @@ function KidScreen({
 	onParent,
 	session,
 	conversation,
-}: KidProps & { readonly session: SessionId | null; readonly conversation: ConversationKey | undefined }) {
+	said,
+}: KidProps & {
+	readonly session: SessionId | null;
+	readonly conversation: ConversationKey | undefined;
+	/** Why the session's conversation can't be followed, where it can't. */
+	readonly said?: string;
+}) {
 	const { t } = useMessages(messages);
 	const { settings, games } = held.data;
 	const showing = held.data.showing ?? null;
@@ -68,6 +80,7 @@ function KidScreen({
 					{t("viewAsParent")}
 				</Button>
 			)}
+			<ErrorLine text={said} />
 			<Voice
 				main={session === null || conversation === undefined ? undefined : { session, conversation }}
 				play={play}
