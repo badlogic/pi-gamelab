@@ -173,6 +173,12 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 				assert.match(await browser.evaluate<string>(`document.querySelector("[data-switcher]")?.textContent ?? ""`), /Game lab/);
 				await back(start);
 				await browser.wait(parentView);
+				// ⚙ again, then its ←: up to the lab in place, the entry below, so no Back returns to Settings.
+				await browser.click("[data-lab-settings]");
+				await browser.wait(`location.pathname.endsWith("/-/~settings") && document.querySelector("[data-focused-back]") !== null`);
+				await browser.click("[data-focused-back]");
+				await browser.wait(`navigation.currentEntry.index === ${start}`);
+				await browser.wait(parentView);
 				// View as child: a step; Back: the parent view.
 				await browser.click("[data-view-as-child]");
 				await browser.wait(`location.pathname.endsWith("/-/~child") && document.querySelector("[data-kid]") !== null`);

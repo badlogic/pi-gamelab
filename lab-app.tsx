@@ -104,8 +104,9 @@ function Focused({
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const target = usePlaced(asked, lab);
-	// Back to the lab, its parent: the page's history stays the page's own.
-	const back = () => links.open({ kind: "workspace", workspace: lab });
+	// Up to the lab, its parent, in place (no history step of its own): where the lab is the entry below (it opened
+	// this screen), the page goes back to it, so the browser's Back never returns here.
+	const back = () => links.replace({ kind: "workspace", workspace: lab });
 	// Its Settings piece shows the face titled by this screen's row; else the view the order picks, or its Settings
 	// face where the order ends there.
 	const body: ReactNode =
