@@ -1,8 +1,9 @@
 // The game lab's names, as data every facet imports: the lab workspace kind (`demo.gamelab.lab`, opening with the lab's
 // app), its fixed Robot thing (`demo.gamelab.robot`: the robot's settings, its session, and the games: self-contained
-// HTML pages the robot's agent makes and edits), the Speech service a Pi's owner makes once (`demo.gamelab.speech`:
-// the sts-server's address and token, the token in Secrets), the owner's token staging (`SpeechAttempts`: a make's
-// input never holds a secret), the app, and the routes a game and the voice room are reached by.
+// HTML pages the robot's agent makes and edits), the Speech service a Pi's owner makes (`demo.gamelab.speech`: the
+// sts-server's address and token, the token in Secrets; a lab uses the nearest one), the owner's token staging
+// (`SpeechAttempts`: a make's input never holds a secret), the app, and the routes a game and the voice room are reached
+// by.
 
 import {
 	admin,
@@ -125,7 +126,6 @@ export const Lab = gamelabPlugin.workspace("lab", {
 /** The lab's robot: its settings, its session, its games. One per lab, fixed (made with it). */
 export const RobotKind = gamelabPlugin.thing("robot", {
 	version: 1,
-	onePerPlace: true,
 	state: {
 		settings: LabSettings,
 		/** The robot's session (made right after the lab); null until it is. */
@@ -217,7 +217,6 @@ export const RobotId = str<RobotId>();
 export const SpeechKind = gamelabPlugin.thing("speech", {
 	version: 1,
 	make: { atLeast: admin, for: "people" },
-	onePerPlace: true,
 	state: { url: str(), tokenSet: bool() },
 	methods: {
 		setUrl: method(obj({ url: str({ min: 1, max: 500, pattern: "^https?://" }) })),
