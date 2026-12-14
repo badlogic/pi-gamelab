@@ -94,6 +94,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/page.test.ts"],
 		fails: "✖ loads an open game again when the robot changes it",
 	},
+	{
+		rule: "a token the server refuses to stage is the make form's line, never a form waiting for good (ERNDL-1789)",
+		file: "speech-parts.tsx",
+		find: 'staging.kind === "failed"\n\t\t\t\t\t\t? { kind: "missing", line: staging.error }',
+		replace: 'staging.kind === "failed"\n\t\t\t\t\t\t? { kind: "waiting" }',
+		tests: ["test/speech-parts.test.tsx"],
+		fails: "the refusal is the form's line",
+	},
+	{
+		rule: "a refused game address shows its words in the frame's place (ERNDL-1789)",
+		file: "game-frame.tsx",
+		find: 'if (page.kind === "failed") return <ErrorLine text={page.error} />;',
+		replace: 'if (page.kind === "failed") return null;',
+		tests: ["test/game-frame.test.tsx"],
+		fails: "a refused game's words in the frame",
+	},
 ];
 
 const HERE = fileURLToPath(new URL("../", import.meta.url));
@@ -104,7 +120,16 @@ function run(dir: string, tests: readonly string[]): Promise<{ code: number; out
 	return new Promise((resolve) => {
 		const child = spawn(
 			process.execPath,
-			["--conditions=source", "--disable-warning=ExperimentalWarning", "--test", "--test-timeout=120000", "--test-force-exit", ...tests],
+			[
+				"--conditions=source",
+				"--disable-warning=ExperimentalWarning",
+				// Page stand-in tests (`*.test.tsx`) load the stand-ins' register first.
+				...(tests.some((test) => test.endsWith(".tsx")) ? ["--import", "@earendil-works/p4/v1/testing/page"] : []),
+				"--test",
+				"--test-timeout=120000",
+				"--test-force-exit",
+				...tests,
+			],
 			{ cwd: dir, stdio: ["ignore", "pipe", "pipe"] },
 		);
 		let output = "";

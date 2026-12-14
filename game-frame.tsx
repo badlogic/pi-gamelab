@@ -1,10 +1,11 @@
 // A game in a frame: its page at a single-use address (`gameUrl`, asked again for each game shown), in a frame
 // sandboxed as its own CSP sandboxes it (scripts, pointer lock; an opaque origin: no pi cookie, storage or link), its
 // errors posted by the page's relay reported to the robot (`reportErrors`) for the agent to read. Both calls go through
-// the frame's `useAction` (the address asked again for a new game or revision only, never for another language).
+// the frame's `useAction` (the address asked again for a new game or revision only, never for another language); a
+// refused address shows its words in the frame's place, for that game and revision.
 
 import { reportError } from "@earendil-works/p4/v1";
-import { useAction } from "@earendil-works/p4/v1/web";
+import { ErrorLine, useAction } from "@earendil-works/p4/v1/web";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { GAME_MESSAGE, type GameId } from "./contract.ts";
 import type { Play } from "./robot-held.ts";
@@ -27,16 +28,18 @@ export function GameFrame({
 	readonly revision: number | undefined;
 	readonly title: string;
 }) {
-	const [url, setUrl] = useState<string | undefined>(undefined);
+	// The game's address, or why it couldn't be had; none while it is asked.
+	const [page, setPage] = useState<
+		{ readonly kind: "url"; readonly url: string } | { readonly kind: "failed"; readonly error: string }
+	>();
 	const frame = useRef<HTMLIFrameElement>(null);
 	const action = useAction();
 	const run = useEffectEvent(action.run);
 	useEffect(() => {
 		let gone = false;
-		setUrl(undefined);
+		setPage(undefined);
 		void run((ctx) => player.gameUrl({ game }, ctx)).then((answer) => {
-			if (answer.kind === "failed") reportError("gamelab: a game's address", answer.error);
-			else if (!gone) setUrl(answer.value.url);
+			if (!gone) setPage(answer.kind === "done" ? { kind: "url", url: answer.value.url } : answer);
 		});
 		return () => {
 			gone = true;
@@ -57,7 +60,9 @@ export function GameFrame({
 		addEventListener("message", onMessage);
 		return () => removeEventListener("message", onMessage);
 	}, [player, game]);
-	if (url === undefined) return null;
+	if (page === undefined) return null;
+	if (page.kind === "failed") return <ErrorLine text={page.error} />;
+	const { url } = page;
 	return (
 		<iframe
 			allow="fullscreen; autoplay; gamepad"

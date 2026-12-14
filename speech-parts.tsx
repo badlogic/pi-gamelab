@@ -29,12 +29,12 @@ const ADDRESS = /^https?:\/\/[^\s/]+(\/\S*)?$/;
 /** An address as stored: trimmed, no trailing slash. */
 const normalizeAddress = (text: string) => text.trim().replace(/\/+$/, "");
 
-/** The make form: address and token, ready once the token is staged. */
+/** The make form: address and token, ready once the token is staged; a refused staging is its line until the next edit. */
 export function SpeechMake({ onState }: MakeProps<{ url: string; attempt: string }>) {
 	const { t } = useMessages(messages);
 	const [url, setUrl] = useState(DEFAULT_SPEECH_URL);
 	const [token, setToken] = useState("");
-	const attempt = useStaged(token);
+	const staging = useStaged(token);
 	useMakeState(
 		onState,
 		() =>
@@ -42,10 +42,12 @@ export function SpeechMake({ onState }: MakeProps<{ url: string; attempt: string
 				? { kind: "missing", line: t("address") }
 				: token === ""
 					? { kind: "missing", line: t("token") }
-					: attempt === undefined
-						? { kind: "waiting" }
-						: { kind: "ready", input: { url: url.trim(), attempt } },
-		[url, token, attempt, t],
+					: staging.kind === "failed"
+						? { kind: "missing", line: staging.error }
+						: staging.kind === "waiting"
+							? { kind: "waiting" }
+							: { kind: "ready", input: { url: url.trim(), attempt: staging.attempt } },
+		[url, token, staging, t],
 	);
 	return (
 		<RowList data={{ "data-speech-make": "" }}>
@@ -55,10 +57,21 @@ export function SpeechMake({ onState }: MakeProps<{ url: string; attempt: string
 	);
 }
 
-/** `token` staged on the server (`SpeechAttempts.stage`) once it stops changing: its handle, `undefined` until then. */
-function useStaged(token: string): string | undefined {
+/** Where staging the token now stands: waiting (until it stops changing and the server answers), its handle, or why not. */
+type Staging =
+	| { readonly kind: "waiting" }
+	| { readonly kind: "staged"; readonly attempt: string }
+	| { readonly kind: "failed"; readonly error: string };
+
+const WAITING: Staging = { kind: "waiting" };
+
+/**
+ * `token` staged on the server (`SpeechAttempts.stage`) once it stops changing: its handle, or the refusal's words, for
+ * that token only (an answer for an older token, or after another edit, is dropped).
+ */
+function useStaged(token: string): Staging {
 	const attempts = useAttempts(true);
-	const [staged, setStaged] = useState<{ token: string; attempt: string } | undefined>(undefined);
+	const [staged, setStaged] = useState<{ readonly token: string; readonly staging: Staging }>();
 	const action = useAction();
 	const run = useEffectEvent(action.run);
 	useEffect(() => {
@@ -66,7 +79,14 @@ function useStaged(token: string): string | undefined {
 		let gone = false;
 		const timer = setTimeout(() => {
 			void run((ctx) => attempts.stage({ token }, ctx)).then((answer) => {
-				if (!gone && answer.kind === "done") setStaged({ token, attempt: answer.value.attempt });
+				if (gone) return;
+				setStaged({
+					token,
+					staging:
+						answer.kind === "done"
+							? { kind: "staged", attempt: answer.value.attempt }
+							: { kind: "failed", error: answer.error },
+				});
 			});
 		}, 300);
 		return () => {
@@ -74,7 +94,7 @@ function useStaged(token: string): string | undefined {
 			clearTimeout(timer);
 		};
 	}, [attempts, token]);
-	return staged?.token === token ? staged.attempt : undefined;
+	return staged?.token === token ? staged.staging : WAITING;
 }
 
 /** The owner's token staging, held while `wanted`: its `stage` once ready. */
