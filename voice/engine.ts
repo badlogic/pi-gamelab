@@ -21,8 +21,8 @@
 //
 // What happens is also logged to the server (POST /voice/log, batched): a phone's console is out of reach.
 
-import { BACKGROUND_CONTEXT, type Watchable, withCancel } from "@earendil-works/p4/v1";
-import type { AssistantMessage, ConversationView } from "@earendil-works/p4/v1/web";
+import { type Watchable, withAbortSignal } from "@earendil-works/p4/v1";
+import type { Action, AssistantMessage, ConversationView } from "@earendil-works/p4/v1/web";
 import { BargeInDetector, type BargeInPhase, Pcm16kResampler } from "./barge-in.ts";
 import { Interruption } from "./interruption.ts";
 import { SpeechPlayback } from "./playback.ts";
@@ -62,19 +62,26 @@ export type VoicePhase =
 /** Where the voice room is: a single-use address of the lab's room, asked for at each connect. */
 export type VoiceRoom = { address: () => Promise<string> };
 
-/** Calls `listener` with `watchable`'s value now and at each change, until the answer is called. */
-function follow<T>(watchable: Watchable<T>, listener: (value: T) => void): () => void {
-	const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-	void watchable
-		.watch(context)
-		.then((handle) => {
-			listener(handle.value);
-			handle.start(async (call) => {
-				if (call.kind === "value") listener(call.value);
-			});
-		})
-		.catch(() => {});
-	return () => cancel();
+/**
+ * Calls `listener` with `watchable`'s value now and at each change, until the answer is called; the watch made through
+ * `run`, its refusal told to `refused` in its words (unless the answer was called first).
+ */
+function follow<T>(
+	watchable: Watchable<T>,
+	run: Action["run"],
+	listener: (value: T) => void,
+	refused: (why: string) => void,
+): () => void {
+	const ended = new AbortController();
+	void run((ctx) => watchable.watch(withAbortSignal(ended.signal, ctx))).then((watched) => {
+		if (ended.signal.aborted) return;
+		if (watched.kind === "failed") return refused(watched.error);
+		listener(watched.value.value);
+		watched.value.start(async (call) => {
+			if (call.kind === "value") listener(call.value);
+		});
+	});
+	return () => ended.abort();
 }
 
 /**
@@ -87,6 +94,8 @@ export type VoiceChat = {
 	readonly chatMode: boolean;
 	/** What people call the agent ("Pi" unless the owner renamed it): "Claude, …" addresses it by voice. */
 	readonly agentName: string;
+	/** The page's run (`useAction`'s), through which the engine follows `view`. */
+	readonly run: Action["run"];
 	send(text: string, requestId: string): Promise<unknown>;
 	/** Aborts the run (as the Stop button); the caller's queued inputs come back as text. */
 	stop(): Promise<{ readonly restored: readonly string[] }>;
@@ -434,19 +443,25 @@ export class VoiceEngine {
 		if (!this.#running) return;
 		// What waits goes through the new reference.
 		if (this.#transcripts.size > 0) void this.#transcripts.flush();
-		const view = this.#chat()?.view;
+		const chat = this.#chat();
+		const view = chat?.view;
 		if (view === this.#view) return;
 		this.#unsubscribe?.();
 		this.#unsubscribe = undefined;
 		this.#view = view;
 		this.#busy = false;
 		this.#log(view ? "conversation attached" : "conversation detached");
-		try {
-			if (view) this.#unsubscribe = follow(view, (value) => this.#onView(value));
-		} catch (error) {
-			this.#view = undefined;
-			this.#report(`Conversation unavailable: ${messageOf(error)}`);
-		}
+		if (chat !== undefined && view !== undefined)
+			this.#unsubscribe = follow(
+				view,
+				chat.run,
+				(value) => this.#onView(value),
+				(why) => {
+					// The next rebind follows it again.
+					this.#view = undefined;
+					this.#report(`Conversation unavailable: ${why}`);
+				},
+			);
 		this.#update();
 	}
 

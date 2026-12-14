@@ -3,7 +3,6 @@
 // (the address with Save, the token set or not with a field for a new one, and whether the service answers with its
 // voices). Only an owner makes or changes one (Manage, Admin of Pi).
 
-import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import {
 	InputRow,
 	type MakeProps,
@@ -17,7 +16,7 @@ import {
 	useSheet,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { DEFAULT_SPEECH_URL, SpeechAttempts, type SpeechKind, type Voices } from "./contract.ts";
 import { AutosaveRow } from "./autosave-row.tsx";
 import { stopSample, VoiceList } from "./voice-list.tsx";
@@ -60,14 +59,15 @@ export function SpeechMake({ onState }: MakeProps<{ url: string; attempt: string
 function useStaged(token: string): string | undefined {
 	const attempts = useAttempts(true);
 	const [staged, setStaged] = useState<{ token: string; attempt: string } | undefined>(undefined);
+	const action = useAction();
+	const run = useEffectEvent(action.run);
 	useEffect(() => {
 		if (attempts === undefined || token === "") return;
 		let gone = false;
 		const timer = setTimeout(() => {
-			attempts.stage({ token }, BACKGROUND_CONTEXT).then(
-				({ attempt }) => !gone && setStaged({ token, attempt }),
-				() => {},
-			);
+			void run((ctx) => attempts.stage({ token }, ctx)).then((answer) => {
+				if (!gone && answer.kind === "done") setStaged({ token, attempt: answer.value.attempt });
+			});
 		}, 300);
 		return () => {
 			gone = true;
@@ -167,14 +167,15 @@ const VOICES = "voices";
 /** The service's voices, asked again when its address or token changes; null when it doesn't answer. */
 function useVoices(manage: SpeechManage | undefined, url: string, tokenSet: boolean): Voices | null | undefined {
 	const [voices, setVoices] = useState<Voices | null | undefined>(undefined);
+	const action = useAction();
+	const run = useEffectEvent(action.run);
 	useEffect(() => {
 		if (manage === undefined) return;
 		let gone = false;
 		setVoices(undefined);
-		manage.listVoices({}, BACKGROUND_CONTEXT).then(
-			(answer: Voices | null) => !gone && setVoices(answer),
-			() => !gone && setVoices(null),
-		);
+		void run((ctx) => manage.listVoices({}, ctx)).then((answer) => {
+			if (!gone) setVoices(answer.kind === "done" ? answer.value : null);
+		});
 		return () => {
 			gone = true;
 		};

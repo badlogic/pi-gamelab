@@ -6,12 +6,30 @@
 // child" gets a button back to the parent view.
 
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
-import { BACKGROUND_CONTEXT, reportError, type SessionId } from "@earendil-works/p4/v1";
+import { type Context, reportError, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { ErrorLine, type Held, NotAvailable, useHeld, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	type Action,
+	ErrorLine,
+	type Held,
+	NotAvailable,
+	useAction,
+	useHeld,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { Button } from "@earendil-works/elanor-react";
-import { memo, type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import {
+	memo,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useReducer,
+	useRef,
+	useState,
+} from "react";
 import type { GameId, GameRow, LabSettings } from "./contract.ts";
 import { GameFrame } from "./game-frame.tsx";
 import styles from "./lab.module.css";
@@ -67,12 +85,13 @@ function KidScreen({
 	const showing = held.data.showing ?? null;
 	const shown = showing === null ? undefined : games.rows.find((row) => row.game === showing);
 	const updated = useUpdated(showing, shown?.updatedAt);
+	const { run } = useAction(held);
 	const show = useCallback(
 		(game: GameId | null) =>
-			void play
-				.show({ game }, BACKGROUND_CONTEXT)
-				.catch((error: unknown) => reportError("gamelab: show", error, BACKGROUND_CONTEXT)),
-		[play],
+			void run((ctx) => play.show({ game }, ctx)).then((shown) => {
+				if (shown.kind === "failed") reportError("gamelab: show", shown.error);
+			}),
+		[play, run],
 	);
 	return (
 		<div className={styles.kid} data-kid="">
@@ -307,13 +326,17 @@ function useVoice(
 	const [, changed] = useReducer((count: number) => count + 1, 0);
 	const hold = useHeld(AgentConversation, main, NO_READ);
 	const feed = hold.kind === "ready" ? hold.held : undefined;
-	const now = useRef({ feed, settings });
-	now.current = { feed, settings };
+	const { run } = useAction(feed);
+	// What the engine reads when it acts (after the commit): the latest feed, settings and run.
+	const now = useRef({ feed, settings, run });
+	useLayoutEffect(() => {
+		now.current = { feed, settings, run };
+	});
 	const engine = useMemo(
 		() =>
 			new VoiceEngine(
-				{ address: async () => (await play.voiceUrl({}, BACKGROUND_CONTEXT)).url },
-				() => chatOf(now.current.feed, now.current.settings),
+				{ address: async () => (await valueOf(now.current.run, (ctx) => play.voiceUrl({}, ctx))).url },
+				() => chatOf(now.current.feed, now.current.settings, now.current.run),
 				() => {
 					const voice = now.current.settings.voice;
 					return {
@@ -346,8 +369,15 @@ function useVoice(
 /** What the voice reads of the conversation through its hold: nothing (it follows `view` itself, through Read). */
 const NO_READ = [] as const;
 
-/** The conversation as the voice uses it: its view (Read), sending as the child (Send), stopping the robot (Stop). */
-function chatOf(feed: Held<typeof AgentConversation> | undefined, settings: LabSettings): VoiceChat | undefined {
+/**
+ * The conversation as the voice uses it: its view (Read), sending as the child (Send), stopping the robot (Stop), each
+ * call through `run`.
+ */
+function chatOf(
+	feed: Held<typeof AgentConversation> | undefined,
+	settings: LabSettings,
+	run: Action["run"],
+): VoiceChat | undefined {
 	const view = feed?.can.read?.view;
 	const send = feed?.can.send?.submit;
 	const stop = feed?.can.stop?.abort;
@@ -357,11 +387,19 @@ function chatOf(feed: Held<typeof AgentConversation> | undefined, settings: LabS
 		view: view as VoiceChat["view"],
 		chatMode: false,
 		agentName: settings.robot,
+		run,
 		// What the child says while the robot works reaches it at its next step, as a press of Send does.
-		send: (text, requestId) => send({ parts: [text], whenBusy: "steer", requestId }, BACKGROUND_CONTEXT),
+		send: (text, requestId) => valueOf(run, (ctx) => send({ parts: [text], whenBusy: "steer", requestId }, ctx)),
 		stop: async () => {
-			await stop?.(BACKGROUND_CONTEXT);
+			if (stop !== undefined) await valueOf(run, (ctx) => stop(ctx));
 			return { restored: [] };
 		},
 	};
+}
+
+/** `call`'s value through `run`; its refusal rejects with its words (the engine reports it, or tries again). */
+async function valueOf<T>(run: Action["run"], call: (ctx: Context) => Promise<T>): Promise<T> {
+	const result = await run(call);
+	if (result.kind === "failed") throw new Error(result.error);
+	return result.value;
 }

@@ -1,9 +1,11 @@
 // A game in a frame: its page at a single-use address (`gameUrl`, asked again for each game shown), in a frame
 // sandboxed as its own CSP sandboxes it (scripts, pointer lock; an opaque origin: no pi cookie, storage or link), its
-// errors posted by the page's relay reported to the robot (`reportErrors`) for the agent to read.
+// errors posted by the page's relay reported to the robot (`reportErrors`) for the agent to read. Both calls go through
+// the frame's `useAction` (the address asked again for a new game or revision only, never for another language).
 
-import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
-import { useEffect, useRef, useState } from "react";
+import { reportError } from "@earendil-works/p4/v1";
+import { useAction } from "@earendil-works/p4/v1/web";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { GAME_MESSAGE, type GameId } from "./contract.ts";
 import type { Play } from "./robot-held.ts";
 
@@ -27,15 +29,15 @@ export function GameFrame({
 }) {
 	const [url, setUrl] = useState<string | undefined>(undefined);
 	const frame = useRef<HTMLIFrameElement>(null);
+	const action = useAction();
+	const run = useEffectEvent(action.run);
 	useEffect(() => {
 		let gone = false;
 		setUrl(undefined);
-		player.gameUrl({ game }, BACKGROUND_CONTEXT).then(
-			(answer) => {
-				if (!gone) setUrl(answer.url);
-			},
-			(error: unknown) => reportError("gamelab: a game's address", error, BACKGROUND_CONTEXT),
-		);
+		void run((ctx) => player.gameUrl({ game }, ctx)).then((answer) => {
+			if (answer.kind === "failed") reportError("gamelab: a game's address", answer.error);
+			else if (!gone) setUrl(answer.value.url);
+		});
 		return () => {
 			gone = true;
 		};
@@ -47,9 +49,10 @@ export function GameFrame({
 			if (data?.[GAME_MESSAGE] !== "errors" || !Array.isArray(data.errors)) return;
 			const errors = data.errors.filter((line): line is string => typeof line === "string").slice(0, 20);
 			if (errors.length === 0) return;
-			player
-				.reportErrors({ game, errors: errors.map((line) => line.slice(0, 2000)) }, BACKGROUND_CONTEXT)
-				.catch((error: unknown) => reportError("gamelab: a game's errors", error, BACKGROUND_CONTEXT));
+			const lines = errors.map((line) => line.slice(0, 2000));
+			void run((ctx) => player.reportErrors({ game, errors: lines }, ctx)).then((reported) => {
+				if (reported.kind === "failed") reportError("gamelab: a game's errors", reported.error);
+			});
 		};
 		addEventListener("message", onMessage);
 		return () => removeEventListener("message", onMessage);

@@ -3,7 +3,7 @@
 // game may load from. Each row applies at once (a text on Save or Enter); read only without Configure.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type Context, checkValue } from "@earendil-works/p4/v1";
+import { type Context, checkValue } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type Held,
@@ -16,7 +16,7 @@ import {
 	useSheet,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { type RobotKind, SOURCES_MAX, SourceHost, type VoiceChoice, type Voices } from "./contract.ts";
 import { playSample, type SampleFrom, stopSample, VoiceList } from "./voice-list.tsx";
 import { AutosaveRow } from "./autosave-row.tsx";
@@ -173,13 +173,14 @@ function Rows({
 /** The speech service's voices for a reader who configures (`undefined` while asked, `null`: none answers). */
 function useVoices(configure: Configure | undefined): Voices | null | undefined {
 	const [voices, setVoices] = useState<Voices | null | undefined>(undefined);
+	const action = useAction();
+	const run = useEffectEvent(action.run);
 	useEffect(() => {
 		if (configure === undefined) return;
 		let gone = false;
-		configure.voices({}, BACKGROUND_CONTEXT).then(
-			(answer: Voices | null) => !gone && setVoices(answer),
-			() => !gone && setVoices(null),
-		);
+		void run((ctx) => configure.voices({}, ctx)).then((answer) => {
+			if (!gone) setVoices(answer.kind === "done" ? answer.value : null);
+		});
 		return () => {
 			gone = true;
 		};
