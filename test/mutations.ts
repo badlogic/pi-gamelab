@@ -135,6 +135,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/server.test.ts"],
 		fails: "shows the latest pick",
 	},
+	{
+		rule: "a game's frame keeps the robot held while its address or a report is out (ERNDL-1789)",
+		file: "game-frame.tsx",
+		find: "const action = useAction(player);",
+		replace: "const action = useAction();",
+		tests: ["test/game-frame.test.tsx"],
+		fails: "the robot held while its address is out",
+	},
+	{
+		rule: "the voice keeps the robot held while its room's address is out (ERNDL-1789)",
+		file: "kid-view.tsx",
+		find: "const { overlap: room } = useAction(play);",
+		replace: "const { overlap: room } = useAction();",
+		tests: ["test/kid-view.test.tsx"],
+		fails: "the robot held while its room's address is out",
+	},
 ];
 
 const HERE = fileURLToPath(new URL("../", import.meta.url));

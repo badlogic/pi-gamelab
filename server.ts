@@ -175,8 +175,8 @@ export default defineFacet((host) => {
 				if (page === null || (page.hidden && !configures)) throw invalid("args", `gamelab: no game ${game}`);
 				return page;
 			};
-			// The shows asked of this robot so far: a show asked while an earlier one checks its game wins (the child's
-			// picks overlap; the latest one asked is the one shown).
+			// The shows this caller asked of the robot so far (`implement` runs once per caller): a show asked while an
+			// earlier one checks its game wins (the child's picks overlap; the latest one asked is the one shown).
 			let shows = 0;
 			const settingsNow = async (ctx: Ctx): Promise<LabSettings> => {
 				const found = (await store.robots.one.page({ robot: thing }, 1, ctx)).items[0];
