@@ -10,7 +10,6 @@ import {
 	type AppProps,
 	ArrowBackIcon,
 	HostedView,
-	RowNote,
 	Settings,
 	type Target,
 	ThingTitle,
@@ -19,7 +18,6 @@ import {
 	useMessages,
 	useThing,
 	useThings,
-	useViewOrder,
 	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
 import { useChrome } from "@earendil-works/p4/v1/web/chrome";
@@ -28,7 +26,7 @@ import type { ReactNode } from "react";
 import { LabApp, type RobotId, RobotKind } from "./contract.ts";
 import { KidView } from "./kid-view.tsx";
 import { LabList } from "./lab-list.tsx";
-import { type LabAt, type LabRoute, MAIN, type Route, stepBack } from "./lab-route.ts";
+import { type LabAt, type LabRoute, MAIN, type Route } from "./lab-route.ts";
 import styles from "./lab.module.css";
 import { ParentView } from "./parent-view.tsx";
 import { messages } from "./plugin.ts";
@@ -77,7 +75,7 @@ function Robot({ at, robot, focus }: { readonly at: LabAt; readonly robot: Robot
 	// The child sees the robot whatever the address names; the parent also what the lab's Settings opened.
 	if (!parent)
 		return (
-			<KidView held={held} onParent={configure === undefined ? undefined : () => stepBack(route)} play={play} />
+			<KidView held={held} onParent={configure === undefined ? undefined : () => route.replace(MAIN)} play={play} />
 		);
 	if (route.value.kind === "settings")
 		return <Focused lab={lab} route={route} settings target={focus ?? { kind: "workspace", workspace: lab }} />;
@@ -106,26 +104,20 @@ function Focused({
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const target = usePlaced(asked, lab);
-	const pick = useViewOrder(target, { where: "tab" });
-	const back = () => {
-		// Back as the browser's: where the reader came from (the lab, its Settings); a link opened cold goes to the lab.
-		const navigation = (globalThis as { navigation?: { canGoBack?: boolean } }).navigation;
-		if (navigation?.canGoBack === true) history.back();
-		else links.open({ kind: "workspace", workspace: lab });
-	};
-	const face = settings || pick.kind === "settings";
-	let body: ReactNode = null;
-	if (face && (target.kind === "workspace" || target.kind === "thing")) body = <Settings target={target} titled="host" />;
-	else if (pick.kind === "view")
-		body = (
+	// Back to the lab, its parent: the page's history stays the page's own.
+	const back = () => links.open({ kind: "workspace", workspace: lab });
+	// Its Settings piece shows the face titled by this screen's row; else the view the order picks, or its Settings
+	// face where the order ends there.
+	const body: ReactNode =
+		settings && (target.kind === "workspace" || target.kind === "thing") ? (
+			<Settings target={target} titled="host" />
+		) : (
 			<HostedView
 				onPiece={(piece, how) => (how === "push" ? route.go(MAIN, piece) : route.replace(MAIN, piece))}
 				piece={route.inner}
 				target={target}
-				view={pick.shown.entry.id}
 			/>
 		);
-	else if (pick.kind !== "loading") body = <RowNote>{t("notAvailable")}</RowNote>;
 	return (
 		<div className={styles.parent} data-focused={target.kind === "thing" ? target.thing : target.kind}>
 			<TitleRow
@@ -144,7 +136,7 @@ function Focused({
 						<WorkspaceTitle workspace={target.workspace} />
 					) : undefined
 				}
-				gear={face ? { label: t("settings"), shown: true, only: true, onToggle: back } : undefined}
+				gear={settings ? { label: t("settings"), shown: true, only: true, onToggle: back } : undefined}
 			/>
 			<div className={styles.focusedBody}>{body}</div>
 		</div>

@@ -28,7 +28,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { GameId, GameRow, LabSettings, RobotId } from "./contract.ts";
 import { GameFrame } from "./game-frame.tsx";
 import { GameSheet, GamesPanel } from "./games-panel.tsx";
-import { type LabAt, type LabTab, labRoute, MAIN, stepBack, tabRoute } from "./lab-route.ts";
+import { type LabAt, type LabTab, labRoute, MAIN, tabRoute } from "./lab-route.ts";
 import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
 import type { Configure, RobotHeld } from "./robot-held.ts";
@@ -119,7 +119,7 @@ export function ParentView({
 					game={playing}
 					held={held}
 					narrow={narrow}
-					onBack={() => stepBack(route)}
+					onBack={() => route.replace(narrow ? GAMES : MAIN)}
 					onMore={onMore}
 				/>
 			)}
@@ -135,6 +135,12 @@ export function ParentView({
 		</div>
 	);
 }
+
+/**
+ * Where a game played goes up to: the screen it was played from, the Games tab on a phone, the parent view (Games beside
+ * the chat) on a desktop; the entry below it where that is the screen it came from.
+ */
+const GAMES = tabRoute("games");
 
 /** The tabs' list: each tab's name, Games with how many there are. */
 function TabList({ tabs, narrow }: { readonly tabs: readonly LabTab[]; readonly narrow: boolean }) {

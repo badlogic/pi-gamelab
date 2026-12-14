@@ -1,5 +1,6 @@
 // The lab's app's piece of the address (`LabRoute`, `labRoute`) and the steps its parts take: the parent view on a
-// tab, the Settings face, View as child, a game played; Back one step.
+// tab, the Settings face, View as child, a game played; each its own history step, left by the page's Back or up to
+// its parent in place (the page's history stays the page's own).
 
 import { checkValue, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { AppProps, RouteShape } from "@earendil-works/p4/v1/web";
@@ -57,13 +58,6 @@ export const labRoute: RouteShape<LabRoute> = {
 
 /** The app's route, as its parts get it. */
 export type Route = AppProps<LabRoute>["route"];
-
-/** Back one step: the browser's Back where the page has one, else to the parent view (a link opened cold). */
-export function stepBack(route: Route): void {
-	const navigation = (globalThis as { navigation?: { canGoBack?: boolean } }).navigation;
-	if (navigation?.canGoBack === true) history.back();
-	else route.replace(MAIN);
-}
 
 /** What the parts of a lab's screen need of where it is: the lab and the app's piece. */
 export type LabAt = { readonly lab: WorkspaceId; readonly route: Route };
