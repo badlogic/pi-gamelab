@@ -38,7 +38,8 @@ export function AutosaveRow({
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction();
-	const run = action.run;
+	// Each save counts, a later text's while the last one's save is out too (`overlap`, never busy).
+	const run = action.overlap;
 	const [text, setText] = useState(value);
 	const [saved, setSaved] = useState(false);
 	const [invalid, setInvalid] = useState<string | undefined>(undefined);

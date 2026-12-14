@@ -1,6 +1,7 @@
 // The autosaving text row on page stand-ins: typing saves 800 ms after the last keystroke, never earlier, also when the
 // parent renders it again with new callbacks; a secret field saves only on Enter or leaving it; a commit saves once,
-// also when Enter and leaving the field come while its save is out. Run with `node --conditions=source --import
+// also when Enter and leaving the field come while its save is out; a later text committed while a save is out saves
+// too. Run with `node --conditions=source --import
 // @earendil-works/p4/v1/testing/page --test test/autosave-row.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -73,6 +74,18 @@ describe("a text row", () => {
 		await page.user.click(page.screen.getByRole("button", { name: "elsewhere" }));
 		await pause(1200);
 		assert.deepEqual(saves, ["Robo"]);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+// ERNDL-1793: the row's saves overlap (`overlap`): a later text never waits on the save that is out, nor is dropped.
+describe("a text committed while the last one's save is out", () => {
+	it("saves too, after it: nothing typed is lost", async () => {
+		page.render(<Parent />);
+		const field = await page.screen.findByLabelText("Robot");
+		await page.user.type(field, "Robo{Enter}");
+		await page.user.type(field, "t{Enter}");
+		await waitFor(() => assert.deepEqual(saves, ["Robo", "Robot"]), { timeout: 2000 });
 		assert.deepEqual(page.errors, []);
 	});
 });

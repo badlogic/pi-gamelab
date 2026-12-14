@@ -81,9 +81,10 @@ function Rows({
 	const { settings } = held.data;
 	const sheet = useSheet();
 	const action = useAction(held);
-	// Picks apply at once (`set`); a text saves itself (`save`, through its row).
+	// Picks apply at once (`set`; a pick while the one before is out goes too: `overlap`, the latest wins); a text saves
+	// itself (`save`, through its row).
 	const set = configure === undefined ? undefined : (changes: Parameters<Configure["setSettings"]>[0]) =>
-		action.run((ctx) => configure.setSettings(changes, ctx));
+		action.overlap((ctx) => configure.setSettings(changes, ctx));
 	const save =
 		configure === undefined
 			? undefined

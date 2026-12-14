@@ -223,7 +223,7 @@ export function GameSheet({
 								data={{ "data-game-hide": id }}
 								Icon={VisibilityOffIcon}
 								label={t("hiddenFrom", child)}
-								onChange={(hidden) => action.run((ctx) => configure.hideGame({ game: id, hidden }, ctx))}
+								onChange={(hidden) => action.overlap((ctx) => configure.hideGame({ game: id, hidden }, ctx))}
 							/>
 							<ActionRow danger data={{ "data-game-delete": id }} Icon={DeleteIcon} label={t("delete")} onChoose={() => setAsking(true)} />
 						</RowList>
