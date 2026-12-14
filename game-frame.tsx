@@ -34,7 +34,8 @@ export function GameFrame({
 	>();
 	const frame = useRef<HTMLIFrameElement>(null);
 	const action = useAction();
-	const run = useEffectEvent(action.run);
+	// A new game's or revision's address is asked at once, the one before dropped (`overlap`).
+	const run = useEffectEvent(action.overlap);
 	useEffect(() => {
 		let gone = false;
 		setPage(undefined);

@@ -326,7 +326,9 @@ function useVoice(
 	const [, changed] = useReducer((count: number) => count + 1, 0);
 	const hold = useHeld(AgentConversation, main, NO_READ);
 	const feed = hold.kind === "ready" ? hold.held : undefined;
-	const { run } = useAction(feed);
+	// The voice's calls (its room, sends, stops, the view's watch) may be out together, a send while one is out included
+	// (`overlap`, as the composer's).
+	const { overlap: run } = useAction(feed);
 	// What the engine reads when it acts (after the commit): the latest feed, settings and run.
 	const now = useRef({ feed, settings, run });
 	useLayoutEffect(() => {
@@ -376,7 +378,7 @@ const NO_READ = [] as const;
 function chatOf(
 	feed: Held<typeof AgentConversation> | undefined,
 	settings: LabSettings,
-	run: Action["run"],
+	run: Action["overlap"],
 ): VoiceChat | undefined {
 	const view = feed?.can.read?.view;
 	const send = feed?.can.send?.submit;
@@ -398,7 +400,7 @@ function chatOf(
 }
 
 /** `call`'s value through `run`; its refusal rejects with its words (the engine reports it, or tries again). */
-async function valueOf<T>(run: Action["run"], call: (ctx: Context) => Promise<T>): Promise<T> {
+async function valueOf<T>(run: Action["overlap"], call: (ctx: Context) => Promise<T>): Promise<T> {
 	const result = await run(call);
 	if (result.kind === "failed") throw new Error(result.error);
 	return result.value;

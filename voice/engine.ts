@@ -68,7 +68,7 @@ export type VoiceRoom = { address: () => Promise<string> };
  */
 function follow<T>(
 	watchable: Watchable<T>,
-	run: Action["run"],
+	run: Action["overlap"],
 	listener: (value: T) => void,
 	refused: (why: string) => void,
 ): () => void {
@@ -94,8 +94,8 @@ export type VoiceChat = {
 	readonly chatMode: boolean;
 	/** What people call the agent ("Pi" unless the owner renamed it): "Claude, …" addresses it by voice. */
 	readonly agentName: string;
-	/** The page's run (`useAction`'s), through which the engine follows `view`. */
-	readonly run: Action["run"];
+	/** The page's `overlap` (`useAction`'s), through which the engine follows `view`. */
+	readonly run: Action["overlap"];
 	send(text: string, requestId: string): Promise<unknown>;
 	/** Aborts the run (as the Stop button); the caller's queued inputs come back as text. */
 	stop(): Promise<{ readonly restored: readonly string[] }>;

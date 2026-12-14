@@ -173,8 +173,9 @@ function Rows({
 /** The speech service's voices for a reader who configures (`undefined` while asked, `null`: none answers). */
 function useVoices(configure: Configure | undefined): Voices | null | undefined {
 	const [voices, setVoices] = useState<Voices | null | undefined>(undefined);
-	const action = useAction();
-	const run = useEffectEvent(action.run);
+	// Asked again for another configure at once (`overlap`), the older answer dropped.
+	const action = useAction(configure);
+	const run = useEffectEvent(action.overlap);
 	useEffect(() => {
 		if (configure === undefined) return;
 		let gone = false;

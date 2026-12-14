@@ -72,8 +72,9 @@ const WAITING: Staging = { kind: "waiting" };
 function useStaged(token: string): Staging {
 	const attempts = useAttempts(true);
 	const [staged, setStaged] = useState<{ readonly token: string; readonly staging: Staging }>();
-	const action = useAction();
-	const run = useEffectEvent(action.run);
+	// Each token's staging goes at once, an older one's answer dropped (`overlap`).
+	const action = useAction(attempts);
+	const run = useEffectEvent(action.overlap);
 	useEffect(() => {
 		if (attempts === undefined || token === "") return;
 		let gone = false;
@@ -187,8 +188,9 @@ const VOICES = "voices";
 /** The service's voices, asked again when its address or token changes; null when it doesn't answer. */
 function useVoices(manage: SpeechManage | undefined, url: string, tokenSet: boolean): Voices | null | undefined {
 	const [voices, setVoices] = useState<Voices | null | undefined>(undefined);
-	const action = useAction();
-	const run = useEffectEvent(action.run);
+	// Asked again for a new address or token at once (`overlap`), the older answer dropped.
+	const action = useAction(manage);
+	const run = useEffectEvent(action.overlap);
 	useEffect(() => {
 		if (manage === undefined) return;
 		let gone = false;
