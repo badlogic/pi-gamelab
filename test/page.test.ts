@@ -165,14 +165,14 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 				await page.open(lab);
 				await browser.wait(parentView);
 				const start = await index();
-				// ⚙: the lab's Settings face in the lab's app, the switcher still naming it; Back: the lab.
+				// ⚙: the lab's Settings face in the lab's app; Back: the lab.
 				await browser.click("[data-lab-settings]");
 				await browser.wait(`location.pathname.endsWith("/-/~settings") && location.search === "?app=demo.gamelab.app"`);
 				await browser.wait(`document.querySelector("[data-focused]") !== null`);
 				assert.equal(await index(), start + 1);
-				assert.match(await browser.evaluate<string>(`document.querySelector("[data-switcher]")?.textContent ?? ""`), /Game lab/);
-				// Titled by its Settings path, the lab's name last.
-				await browser.wait(`document.querySelector("[data-focused-title] [data-things-settings-path] [aria-current=page]")?.textContent === "Leo's lab"`);
+				// The face names the lab in its own head (the window's title bar names no screen), under the way back.
+				await browser.wait(`document.querySelector("[data-focused] [data-things-head] [data-things-name]")?.textContent === "Leo's lab"`);
+				assert.equal(await browser.evaluate<boolean>(`document.querySelector("[data-title-bar] [data-account]") !== null`), true);
 				await browser.screenshot(join(SHOTS, `gamelab-settings-${width}.png`));
 				await back(start);
 				await browser.wait(parentView);

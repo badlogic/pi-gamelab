@@ -2,29 +2,25 @@
 // the robot (Editor at the lab: the parent) gets the parent view (`parent-view.tsx`) with pi's chrome around it; anyone
 // else (the child, a Participant) the robot alone, the whole page, no chrome (`frame: "app"`, `useChrome`). Without a
 // lab (the app named at home) it lists the labs in Pi (`lab-list.tsx`). A target the lab's Settings open (the Robot
-// rules, Pi's Speech service) shows in the app under a title row with a way back; a Settings face is titled by its
-// Settings path.
+// rules, Pi's Speech service) shows in the app under a way back to the lab; it names itself (a Settings face in its own
+// head, with its way up and its name renamed in place), as the window's title bar names no screen. An app draws the
+// main area to its edges: each screen insets what it draws (Elanor's `Container`), but the child's, which fills it.
 
-import { idOf, type PathRow, type WorkspaceId } from "@earendil-works/p4/v1";
+import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AppCannotShow,
 	type AppProps,
 	ArrowBackIcon,
 	HostedView,
 	Settings,
-	SettingsPath,
 	type Target,
-	ThingTitle,
-	TitleRow,
 	useLinks,
 	useMessages,
 	useThing,
 	useThings,
-	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
 import { useChrome } from "@earendil-works/p4/v1/web/chrome";
-import { SettingsNavigation, ThingTitleScope, useThingTitleScope } from "@earendil-works/p4/v1/web/things";
-import { IconButton } from "@earendil-works/elanor-react";
+import { Container, IconButton } from "@earendil-works/elanor-react";
 import type { ReactNode } from "react";
 import { LabApp, type RobotId, RobotKind } from "./contract.ts";
 import { KidView } from "./kid-view.tsx";
@@ -36,24 +32,28 @@ import { messages } from "./plugin.ts";
 import { ROBOT_READ } from "./robot-held.ts";
 
 /** The lab's app. */
-export function LabAppView({ root, path, focus, route }: AppProps<LabRoute>) {
+export function LabAppView({ root, focus, route }: AppProps<LabRoute>) {
 	if (root === null) return <NoLab focus={focus} />;
-	return <Lab focus={focus} lab={root} path={path} route={route} />;
+	return <Lab focus={focus} lab={root} route={route} />;
 }
 
 /** No lab on the path: the labs in Pi at home, else what the app can't show. */
 function NoLab({ focus }: { readonly focus: Target | null }) {
 	// One component of the app says what the chrome does at a time: this one, the loading one, or the robot's.
 	useChrome(true);
-	return focus === null ? <LabList /> : <AppCannotShow app={LabApp} target={focus} />;
+	return (
+		<Container className={styles.noLab}>
+			{focus === null ? <LabList /> : <AppCannotShow app={LabApp} target={focus} />}
+		</Container>
+	);
 }
 
-/** The lab `lab`: its robot, found among its things; `path` the page's, Pi down to the address's workspace. */
-function Lab({ focus, path, ...at }: LabAt & { readonly focus: Target | null; readonly path: readonly PathRow[] }) {
+/** The lab `lab`: its robot, found among its things. */
+function Lab({ focus, ...at }: LabAt & { readonly focus: Target | null }) {
 	const things = useThings(at.lab, { kind: RobotKind });
 	const robot = things.kind === "ready" ? things.rows.map((row) => idOf(RobotKind, row)).find((id) => id !== undefined) : undefined;
 	if (robot === undefined) return <Hidden />;
-	return <Robot at={at} focus={focus} path={path} robot={robot} />;
+	return <Robot at={at} focus={focus} robot={robot} />;
 }
 
 /** Nothing, the chrome hidden: while the robot loads. */
@@ -67,12 +67,10 @@ function Robot({
 	at,
 	robot,
 	focus,
-	path,
 }: {
 	readonly at: LabAt;
 	readonly robot: RobotId;
 	readonly focus: Target | null;
-	readonly path: readonly PathRow[];
 }) {
 	const { lab, route } = at;
 	const hold = useThing(RobotKind, lab, robot, ROBOT_READ);
@@ -91,35 +89,26 @@ function Robot({
 			<KidView held={held} onParent={configure === undefined ? undefined : () => route.replace(MAIN)} play={play} />
 		);
 	if (route.value.kind === "settings")
-		return (
-			<Focused
-				lab={lab}
-				path={path}
-				route={route}
-				settings
-				target={focus ?? { kind: "workspace", workspace: lab }}
-			/>
-		);
+		return <Focused lab={lab} route={route} settings target={focus ?? { kind: "workspace", workspace: lab }} />;
 	const labScreen =
 		focus === null || (focus.kind === "workspace" && (focus.workspace === lab || focus.workspace === session));
-	if (!labScreen) return <Focused lab={lab} path={path} route={route} target={focus} />;
+	if (!labScreen) return <Focused lab={lab} route={route} target={focus} />;
 	return <ParentView at={at} configure={configure} held={held} robot={robot} />;
 }
 
 /**
  * Another target the lab's app is addressed at (a thing the lab's Settings opened: Pi's Speech service, the Robot
- * rules): its own view by the view order, hosted, else its Settings face, under a title row naming it with a way back.
+ * rules): its own view by the view order, hosted, else its Settings face, under a way back to the lab. The screen
+ * names itself: the face in its own head (its kind's icon, its name renamed in place, its Rename row) with its way up,
+ * "‹ <place> Settings"; a view as it draws itself.
  */
 function Focused({
 	lab,
-	path,
 	target: asked,
 	route,
 	settings = false,
 }: {
 	readonly lab: WorkspaceId;
-	/** The page's path, Pi down to the address's workspace. */
-	readonly path: readonly PathRow[];
 	readonly target: Target;
 	/** Its Settings face (the `~settings` piece), whatever its views. */
 	readonly settings?: boolean;
@@ -128,18 +117,13 @@ function Focused({
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const target = usePlaced(asked, lab);
-	// Where the title's name and the face's Rename row starting its edit meet.
-	const titleScope = useThingTitleScope();
 	// Up to the lab, its parent, in place (no history step of its own): where the lab is the entry below (it opened
 	// this screen), the page goes back to it, so the browser's Back never returns here.
 	const back = () => links.replace({ kind: "workspace", workspace: lab });
-	// Its Settings piece shows the face titled by this screen's row (its Settings path, so the face draws no way up of
-	// its own); else the view the order picks, or its Settings face where the order ends there.
+	// Its Settings piece shows the face; else the view the order picks, or its Settings face where the order ends there.
 	const body: ReactNode =
 		settings && (target.kind === "workspace" || target.kind === "thing") ? (
-			<SettingsNavigation.Provider value="path">
-				<Settings target={target} titled="host" />
-			</SettingsNavigation.Provider>
+			<Settings target={target} />
 		) : (
 			<HostedView
 				onPiece={(piece, how) => (how === "push" ? route.go(MAIN, piece) : route.replace(MAIN, piece))}
@@ -148,41 +132,19 @@ function Focused({
 			/>
 		);
 	return (
-		<ThingTitleScope.Provider value={titleScope}>
-			<div className={styles.parent} data-focused={target.kind === "thing" ? target.thing : target.kind}>
-				<TitleRow
-					data={{ "data-focused-title": "" }}
-					level={2}
-					mark={
-						<IconButton aria-label={t("backToLab")} data-focused-back="" hierarchy="tertiary" onClick={back}>
-							<ArrowBackIcon />
-						</IconButton>
-					}
-					name=""
-					title={
-						target.kind === "thing" || target.kind === "workspace" ? (
-							settings ? (
-								<SettingsPath path={upTo(path, target.workspace)} target={target} />
-							) : target.kind === "thing" ? (
-								<ThingTitle thing={target.thing} workspace={target.workspace} />
-							) : (
-								<WorkspaceTitle workspace={target.workspace} />
-							)
-						) : undefined
-					}
-				/>
-				<div className={styles.focusedBody}>{body}</div>
+		<Container
+			className={styles.focused}
+			data-focused={target.kind === "thing" ? target.thing : target.kind}
+			width="full"
+		>
+			<div className={styles.focusedBar}>
+				<IconButton aria-label={t("backToLab")} data-focused-back="" hierarchy="tertiary" onClick={back}>
+					<ArrowBackIcon />
+				</IconButton>
 			</div>
-		</ThingTitleScope.Provider>
+			<div className={styles.focusedBody}>{body}</div>
+		</Container>
 	);
-}
-
-/**
- * `path`'s rows from Pi down to `workspace`, a place on it (where a placed target lives: the lab or a place above it),
- * as `SettingsPath` takes them.
- */
-function upTo(path: readonly PathRow[], workspace: WorkspaceId): readonly PathRow[] {
-	return path.slice(0, path.findIndex((row) => row.workspace === workspace) + 1);
 }
 
 /**

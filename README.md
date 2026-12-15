@@ -17,15 +17,18 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
   - **Child** (Participant): the robot's face (pibot's WebGL face), what he said, and his games as big buttons. A tap
     wakes the voice (p2's voice pipeline, `voice/`). A game shown fills the screen, with a robot button back.
     The app asks for no chrome (`frame: "app"`, `useChrome(false)`).
-  - **Parent** (Editor): one title row (the lab's name, renamed in place; the robot, the child and the language; View
-    as child; the gear to the lab's Settings), the robot session's own view (chat, composer, tool cards), and tabs:
+  - **Parent** (Editor): p4's chrome around the app (the window's title bar: the statuses and the account), one title
+    row (the lab's name; the robot, the child and the language; View as child; the gear to the lab's Settings, whose
+    face renames the lab in its head), the robot session's own view (chat, composer, tool cards), and tabs:
     - **Games**: what the child's screen shows now, with Show the robot; the games as cards (a tap plays one for the
       parent, ⋯ opens its sheet: Play here, Show on the child's screen, Rename, Undo, Hidden, Delete behind a confirm);
     - **Robot**: the robot's Settings part, the Robot rules' Settings part, the people here, an invite link, and the
       lab's whole Settings;
     - beside the chat on a desktop; on a phone Chat, Games and Robot, each tab a history step (`~games`, `~robot`).
     - A game played (`~game/<id>`) fills the main area under a bar: Back, Show on the child's screen, Start again, ⋯.
-    - A target the Settings open (Robot rules, Pi's Speech service) shows in the app under a title row with ←.
+    - A target the Settings open (Robot rules, Pi's Speech service) shows in the app under ← back to the lab; it names
+      itself (a Settings face in its own head, with its way up, "‹ <place> Settings").
+    - The app draws the main area to its edges: each screen insets itself (Elanor's `Container`), but the child's.
   - **No lab** (the app named at home): the labs right below Pi as cards, and New game lab.
 - **Agent tools** (`demo__gamelab__robot`): list, read, make, rewrite, edit, undo, open, close, errors. A prompt
   section makes the agent the child's robot: it speaks the lab's language in short sentences, makes games, and knows

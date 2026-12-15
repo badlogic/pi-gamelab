@@ -149,13 +149,16 @@
 }
 
 /* The parent's view: the title row, then the chat beside the Games and Robot tabs (desktop) or the three tabs
- * (phone). Elanor's tokens only. */
+ * (phone). An app draws the main area to its edges: the view's `Container` keeps Elanor's gutters at its sides, and
+ * its top is inset here; its foot keeps no padding, since the chat's composer keeps its own room to the window's edge
+ * and the tabs' panels pad their ends. Elanor's tokens only. */
 .parent {
 	flex: 1;
 	min-block-size: 0;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block-start: var(--semantic-dimension-space-padding-large);
 }
 
 .mark {
@@ -388,7 +391,11 @@
 	background: #fff;
 }
 
-/* The app with no lab: the labs in Pi as cards. */
+/* The app with no lab (its `Container`, inset at its top and foot): the labs in Pi as cards, or what it can't show. */
+.noLab {
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
 .home {
 	display: flex;
 	flex-direction: column;
@@ -473,12 +480,32 @@
 	inset-inline-end: 19%;
 }
 
+/* A target the lab's Settings opened (its `Container`, inset at its top): the way back to the lab, then the target's
+ * face or view, padded at its foot unless what it shows keeps its own room there (a composer's `data-main-foot`). */
+.focused {
+	flex: 1;
+	min-block-size: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-start: var(--semantic-dimension-space-padding-large);
+}
+
+.focusedBar {
+	display: flex;
+	align-items: center;
+}
+
 .focusedBody {
 	flex: 1;
 	min-block-size: 0;
 	overflow: auto;
 	display: flex;
 	flex-direction: column;
+}
+
+.focusedBody:not(:has([data-main-foot])) {
+	padding-block-end: var(--semantic-dimension-space-padding-large);
 }
 
 /* The robot button over a game the robot just changed: a short glow. */

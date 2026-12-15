@@ -1,10 +1,10 @@
-// The parent's view of a lab: one title row (the lab's name, renamed in place; the robot, the child and the language
-// under it; View as child; the gear to the lab's Settings), the robot's chat (the session's own view, hosted) and two
-// tabs, Games and Robot: beside the chat on a desktop, on a phone three tabs with the chat, each tab a history step. A
-// game played (`~game/<id>`) fills the main area under a bar with Back, Show on the child's screen, Start again and its
-// sheet.
+// The parent's view of a lab: one title row (the lab's name, renamed in its Settings face's head; the robot, the child
+// and the language under it; View as child; the gear to the lab's Settings), the robot's chat (the session's own view,
+// hosted) and two tabs, Games and Robot: beside the chat on a desktop, on a phone three tabs with the chat, each tab a
+// history step. A game played (`~game/<id>`) fills the main area under a bar with Back, Show on the child's screen,
+// Start again and its sheet. The view insets itself (Elanor's `Container`): an app draws the main area to its edges.
 
-import { Button, IconButton, Tabs } from "@earendil-works/elanor-react";
+import { Button, Container, IconButton, Tabs } from "@earendil-works/elanor-react";
 import { SessionView } from "@earendil-works/p4/v1/transcript";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -23,7 +23,6 @@ import {
 	useNarrowViewport,
 	useWorkspace,
 	VisibilityIcon,
-	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { GameId, GameRow, LabSettings, RobotId } from "./contract.ts";
@@ -92,7 +91,7 @@ export function ParentView({
 	const robotPanel = <RobotPanel child={settings.child} lab={lab} robot={robot} />;
 	const sheetGame = sheet === undefined ? undefined : list.rows.find((row) => row.game === sheet);
 	return (
-		<div className={styles.parent} data-parent="">
+		<Container className={styles.parent} data-parent="" width="full">
 			<LabTitle lab={lab} narrow={narrow} onChild={() => route.go({ kind: "child" })} settings={settings} />
 			{narrow ? (
 				<Tabs.Root className={styles.phoneTabs} onValueChange={(value) => pick(value as LabTab)} value={tab}>
@@ -133,7 +132,7 @@ export function ParentView({
 					onPlay={() => route.go({ kind: "game", game: sheetGame.game })}
 				/>
 			)}
-		</div>
+		</Container>
 	);
 }
 
@@ -159,7 +158,7 @@ function TabList({ tabs, narrow }: { readonly tabs: readonly LabTab[]; readonly 
 	);
 }
 
-/** The lab's title row: its name (renamed in place), the robot, the child and the language, View as child, the gear. */
+/** The lab's title row: its name, the robot, the child and the language, View as child, the gear (where it is renamed). */
 function LabTitle({
 	lab,
 	settings,
@@ -208,7 +207,6 @@ function LabTitle({
 				</span>
 			}
 			name={name}
-			title={<WorkspaceTitle workspace={lab} />}
 		/>
 	);
 }
