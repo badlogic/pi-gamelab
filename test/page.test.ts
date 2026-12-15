@@ -171,6 +171,9 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector("[data-focused]") !== null`);
 				assert.equal(await index(), start + 1);
 				assert.match(await browser.evaluate<string>(`document.querySelector("[data-switcher]")?.textContent ?? ""`), /Game lab/);
+				// Titled by its Settings path, the lab's name last.
+				await browser.wait(`document.querySelector("[data-focused-title] [data-things-settings-path] [aria-current=page]")?.textContent === "Leo's lab"`);
+				await browser.screenshot(join(SHOTS, `gamelab-settings-${width}.png`));
 				await back(start);
 				await browser.wait(parentView);
 				// ⚙ again, then its ←: up to the lab in place, the entry below, so no Back returns to Settings.

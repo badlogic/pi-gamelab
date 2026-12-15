@@ -14,6 +14,7 @@ import {
 	MoreHorizIcon,
 	RestartAltIcon,
 	RowNote,
+	SettingsIcon,
 	SmartToyIcon,
 	TitleRow,
 	useAction,
@@ -178,24 +179,27 @@ function LabTitle({
 	return (
 		<TitleRow
 			actions={
-				narrow ? (
-					<IconButton aria-label={t("viewAsChild")} data-view-as-child="" hierarchy="tertiary" onClick={onChild}>
-						<VisibilityIcon />
+				<>
+					{narrow ? (
+						<IconButton aria-label={t("viewAsChild")} data-view-as-child="" hierarchy="tertiary" onClick={onChild}>
+							<VisibilityIcon />
+						</IconButton>
+					) : (
+						<Button data-view-as-child="" hierarchy="secondary" iconStart={<VisibilityIcon />} onClick={onChild}>
+							{t("viewAsChild")}
+						</Button>
+					)}
+					<IconButton
+						aria-label={t("settings")}
+						data-lab-settings=""
+						hierarchy="tertiary"
+						onClick={() => links.open({ kind: "workspace", workspace: lab }, { kind: "settings" })}
+					>
+						<SettingsIcon />
 					</IconButton>
-				) : (
-					<Button data-view-as-child="" hierarchy="secondary" iconStart={<VisibilityIcon />} onClick={onChild}>
-						{t("viewAsChild")}
-					</Button>
-				)
+				</>
 			}
 			data={{ "data-lab-title": "" }}
-			gear={{
-				label: t("settings"),
-				shown: false,
-				only: false,
-				onToggle: () => links.open({ kind: "workspace", workspace: lab }, { kind: "settings" }),
-				data: { "data-lab-settings": "" },
-			}}
 			level={2}
 			line={<span className={styles.line}>{t("robotLine", settings.robot, settings.child, settings.age, language)}</span>}
 			mark={
