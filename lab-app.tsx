@@ -1,6 +1,6 @@
 // The lab's app (`demo.gamelab.app`, which a lab opens with): by the reader's role at the lab. A reader who configures
 // the robot (Editor at the lab: the parent) gets the parent view (`parent-view.tsx`) with pi's chrome around it; anyone
-// else (the child, a Participant) the robot alone, the whole page, no chrome (`frame: "app"`, `useChrome`). Without a
+// else (the child, a Participant) the robot alone, the whole page, no chrome (`chrome: "app"`, `useChrome`). Without a
 // lab (the app named at home) it lists the labs in Pi (`lab-list.tsx`). A target the lab's Settings open (the Robot
 // rules, Pi's Speech service) shows in the app under a way back to the lab; it names itself (a Settings face in its own
 // head, with its way up and its name renamed in place), as the window's title bar names no screen. An app draws the
