@@ -48,7 +48,8 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 
 | File | What |
 | --- | --- |
-| `plugin.ts` | the name maker and the texts (en, de) |
+| `plugin.json` | the plugin's name, version and listing on the Plugins page |
+| `plugin.ts`, `messages.ts` | the name maker and the texts (en, de) |
 | `contract.ts` | the kinds, the app, the routes, the schemas |
 | `store.ts` | the tables: robots, games, speech services |
 | `server.ts` | the kinds' servers, the lab's making and its session, the game route, the CSP |

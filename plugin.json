@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "demo.gamelab",
+	"version": "0.1.0",
+	"title": "Game lab",
+	"description": "Children talk to a robot to make games. Parents can follow the conversation and manage the games.",
+	"icon": "smart_toy",
+	"requires": ["pi.chrome", "pi.harness", "pi.prompt", "pi.secrets", "pi.sessions", "pi.sign-in", "pi.tools", "pi.transcript"]
+}

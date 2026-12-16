@@ -25,6 +25,7 @@ function Part() {
 	return hold.kind === "ready" ? (
 		<SpeechSettings
 			held={hold.held}
+			kept={null}
 			readOnly={false}
 			route={{ value: undefined, inner: [], go: () => {}, replace: () => {} }}
 			thing={speech}

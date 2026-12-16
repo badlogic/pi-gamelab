@@ -1,4 +1,4 @@
-// The game lab on the page: its plugin's title; the lab workspace kind's look and make form (the child's name and
+// The game lab on the page: the lab workspace kind's look and make form (the child's name and
 // age, the language); the Robot's and the Speech service's Settings parts and the Speech service's make form; the
 // lab's app (the robot for the child, the transcript and games for the parent, deciding on the chrome); its texts.
 
@@ -9,7 +9,7 @@ import {
 	InputRow,
 	type MakeProps,
 	PickRow,
-	pluginTitle,
+	PluginTexts,
 	RowList,
 	SmartToyIcon,
 	thingPage,
@@ -21,12 +21,23 @@ import { useState } from "react";
 import { LabApp, Lab, RobotKind, SpeechKind } from "./contract.ts";
 import { LabAppView } from "./lab-app.tsx";
 import { LAB_SETTINGS, labRoute } from "./lab-route.ts";
+import { CATALOG } from "./messages.ts";
 import { gamelabPlugin, messages } from "./plugin.ts";
 import { LANGUAGES, RobotSettings, SETTINGS_READ as ROBOT_SETTINGS_READ } from "./robot-settings.tsx";
 import { SETTINGS_READ as SPEECH_SETTINGS_READ, SpeechMake, SpeechSettings } from "./speech-parts.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: gamelabPlugin.name, title: messages.message("plugin"), icon: SmartToyIcon });
+	self.contribute(PluginTexts, [
+		{
+			locale: "de",
+			plugins: {
+				[gamelabPlugin.name]: {
+					title: CATALOG.de.app,
+					description: "Kinder erfinden im Gespräch mit einem Roboter Spiele. Eltern können mitlesen und die Spiele verwalten.",
+				},
+			},
+		},
+	]);
 	workspacePage(self, Lab, { title: messages.message("lab"), icon: SmartToyIcon, make: { component: LabMake } });
 	thingPage(self, RobotKind, {
 		title: messages.message("labThing"),
