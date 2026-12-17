@@ -1,4 +1,4 @@
-# gamelab: a robot that makes games for a child
+# Game lab
 
 A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), applied live like `hello`
 (`p4 apply --dir /home/badlogic/p4.mariozechner.at/data`). Plugin name `demo.gamelab`.

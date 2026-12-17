@@ -1,1 +1,15 @@
-{"name":"gamelab","private":true,"type":"module"}
+{
+	"name": "gamelab",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"peerDependencies": {
+		"@earendil-works/p4": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/p4": "1.10.0"
+	}
+}
