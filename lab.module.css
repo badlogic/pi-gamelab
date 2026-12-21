@@ -114,6 +114,10 @@
  * eyes bouncing while it speaks, red on an error, dim and blinking while the voice is off.
  */
 .avatar {
+	/* A ball, lit from the top left: a soft highlight and a darker rim inside, a shadow under it (kept by `breathe`). */
+	--shade:
+		inset 0 -0.08em 0.16em rgba(0, 0, 0, 0.65), inset 0 0.04em 0.08em rgba(255, 255, 255, 0.14),
+		0 0.05em 0.14em rgba(0, 0, 0, 0.55);
 	display: grid;
 	place-items: center;
 	inline-size: 1em;
@@ -121,7 +125,10 @@
 	padding: 0;
 	border-radius: 50%;
 	border: 0.036em solid currentColor;
-	background: rgba(5, 7, 13, 0.8);
+	background:
+		radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.16), transparent 38%),
+		radial-gradient(circle at 50% 42%, #14243a 0%, #0a1322 48%, #03050a 100%);
+	box-shadow: var(--shade);
 	color: #58e8ff;
 	line-height: 1;
 	transition:
@@ -139,7 +146,15 @@
 	inline-size: 0.18em;
 	block-size: 0.286em;
 	border-radius: 0.07em;
-	background: currentColor;
+	/* Rounded too: light at the top, the colour in the middle, deeper at the bottom, a glint at the top left. */
+	background:
+		radial-gradient(circle at 32% 22%, rgba(255, 255, 255, 0.75), transparent 28%),
+		linear-gradient(
+			to bottom,
+			color-mix(in srgb, currentColor 45%, white),
+			currentColor 55%,
+			color-mix(in srgb, currentColor 65%, black)
+		);
 	box-shadow: 0 0 0.14em currentColor;
 	transform-origin: center;
 }
@@ -201,10 +216,14 @@
 @keyframes breathe {
 	0%,
 	100% {
-		box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 0%, transparent);
+		box-shadow:
+			var(--shade),
+			0 0 0 0 color-mix(in srgb, currentColor 0%, transparent);
 	}
 	50% {
-		box-shadow: 0 0 0.25em 0.054em color-mix(in srgb, currentColor 55%, transparent);
+		box-shadow:
+			var(--shade),
+			0 0 0.25em 0.054em color-mix(in srgb, currentColor 55%, transparent);
 	}
 }
 
