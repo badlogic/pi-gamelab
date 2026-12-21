@@ -5,10 +5,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/p4/v1";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
-import { owner, TEST_MODEL_PROVIDER, type TestHarness, type TestServer, testHarness, testServer } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/pi-roam/v1";
+import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { owner, TEST_MODEL_PROVIDER, type TestHarness, type TestServer, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { RobotKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));

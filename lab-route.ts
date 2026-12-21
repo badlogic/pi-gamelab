@@ -2,8 +2,8 @@
 // tab, the Settings face, View as child, a game played; each its own history step, left by the page's Back or up to
 // its parent in place (the page's history stays the page's own).
 
-import { checkValue, type WorkspaceId } from "@earendil-works/p4/v1";
-import type { AppProps, RouteShape } from "@earendil-works/p4/v1/web";
+import { checkValue, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { AppProps, RouteShape } from "@earendil-works/pi-roam/v1/web";
 import { GameId } from "./contract.ts";
 
 /** The parent view's tabs: on a phone each one screen, on a desktop Chat beside the other two. */

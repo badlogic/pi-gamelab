@@ -5,8 +5,8 @@
 // Start again and its sheet. The view insets itself (Elanor's `Container`): an app draws the main area to its edges.
 
 import { Button, Container, IconButton, Tabs } from "@earendil-works/elanor-react";
-import { SessionView } from "@earendil-works/p4/v1/transcript";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionView } from "@earendil-works/pi-roam/v1/transcript";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
 	ComputerIcon,
@@ -23,7 +23,7 @@ import {
 	useNarrowViewport,
 	useWorkspace,
 	VisibilityIcon,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { GameId, GameRow, LabSettings, RobotId } from "./contract.ts";
 import { GameFrame } from "./game-frame.tsx";

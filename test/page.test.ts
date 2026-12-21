@@ -2,13 +2,13 @@
 // alone, the whole page and no chrome, the games as buttons; the parent (Editor, the lab's maker) gets the chrome and
 // the parent view (the session's chat beside the Games and Robot tabs, on a phone three tabs, each a step), what the
 // child's screen shows, each game's card and sheet, and "View as child" hides the chrome; at home the labs in Pi.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`; screenshots in `SHOTS`.
+// Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`; screenshots in `SHOTS`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type Ctx, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
-import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context, type Ctx, type Reference, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -19,7 +19,7 @@ import {
 	SHOTS,
 	type TestServer,
 	type Viewport,
-} from "@earendil-works/p4/v1/testing";
+} from "@earendil-works/pi-roam/v1/testing";
 import { Lab, RobotKind } from "../contract.ts";
 import { LabStore } from "../store.ts";
 

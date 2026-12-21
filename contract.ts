@@ -27,8 +27,8 @@ import {
 	str,
 	union,
 	viewer,
-} from "@earendil-works/p4/v1";
-import { ModelChoiceOrNull } from "@earendil-works/p4/v1/sessions";
+} from "@earendil-works/pi-roam/v1";
+import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
 import { gamelabPlugin, messages } from "./plugin.ts";
 
 /** A game's id in its lab. */

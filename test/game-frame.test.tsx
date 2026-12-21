@@ -1,13 +1,13 @@
 // A game's frame on page stand-ins (`game-frame.tsx`): a refused address shows its words in the frame's place, never a
 // blank player; and the robot stays held while its address is out, past the frame's end. The robot here is a snapshot
 // of a held stand-in object (`SpeechAttempts`, the lab's own) with the frame's two methods: the frame's action names it
-// (`Player` is `Owned`). Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
+// (`Player` is `Owned`). Run with `node --conditions=source --import @earendil-works/pi-roam/v1/testing/page --test
 // test/game-frame.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { useHeld } from "@earendil-works/p4/v1/web";
+import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useMemo } from "react";
 import { type GameId, SpeechAttempts } from "../contract.ts";

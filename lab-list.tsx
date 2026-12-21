@@ -3,7 +3,7 @@
 // lab's make form) for a reader who may make one; an empty state while there are none.
 
 import { Button, Card, EmptyState } from "@earendil-works/elanor-react";
-import { idOf, mayMake, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { idOf, mayMake, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	AddThing,
@@ -14,7 +14,7 @@ import {
 	useThing,
 	useThings,
 	useWorkspace,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { Lab, type RobotId, RobotKind } from "./contract.ts";
 import styles from "./lab.module.css";

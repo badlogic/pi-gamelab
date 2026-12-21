@@ -2,10 +2,10 @@
 // reference nothing keeps any more (no component, no call out) is released, as a page busy elsewhere would release it;
 // and tells whether the page released its hold of a contract (`page.frames`: what the page sent its server).
 import assert from "node:assert/strict";
-import { type WorkspaceId, Workspace } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import type { PageStandIns, PageStandInsOptions } from "@earendil-works/p4/v1/testing/page";
-import { useHeld } from "@earendil-works/p4/v1/web";
+import { type WorkspaceId, Workspace } from "@earendil-works/pi-roam/v1";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import type { PageStandIns, PageStandInsOptions } from "@earendil-works/pi-roam/v1/testing/page";
+import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 
 /** More places than the held store lets linger after a burst (32): letting them go releases the oldest left. */

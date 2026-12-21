@@ -4,7 +4,7 @@
 // gives Play and Make games) whose prompt section makes the agent the child's robot: who it talks to, in which
 // language, out loud; how a game is made; which hosts a game may load from.
 
-import { arr, bool, defineFacet, EpochMs, int, obj, opt, str, withTicks } from "@earendil-works/p4/v1";
+import { arr, bool, defineFacet, EpochMs, int, obj, opt, str, withTicks } from "@earendil-works/pi-roam/v1";
 import {
 	answered,
 	defineTool,
@@ -12,8 +12,8 @@ import {
 	type HeldThing,
 	thingHarness,
 	thingTools,
-} from "@earendil-works/p4/v1/worker/harness";
-import { chord, type PromptSection } from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/pi-roam/v1/worker/harness";
+import { chord, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import { GAME_MAX, GameId, GameRow, RobotId, RobotKind } from "./contract.ts";
 
 /** Where a robot's id comes from, as the tools' descriptions say it. */

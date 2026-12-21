@@ -21,15 +21,15 @@ import {
 	NO_TIME,
 	nul,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	str,
 	type Tx,
 	union,
 	WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { ModelChoiceOrNull } from "@earendil-works/p4/v1/sessions";
+} from "@earendil-works/pi-roam/v1";
+import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
 import { ERRORS_MAX, ErrorLine, GameId, LabSettings, RobotId } from "./contract.ts";
 import { gamelabPlugin } from "./plugin.ts";
 
@@ -150,7 +150,7 @@ const Speeches = gamelabPlugin.table("speeches", {
 
 
 /** Serves `LabStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(LabStore, (_params, self) => {
 		const robots = self.table(Robots);
 		const games = self.table(Games);

@@ -15,7 +15,7 @@ import {
 	useMessages,
 	useSheet,
 	ValueRow,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { DEFAULT_SPEECH_URL, SpeechAttempts, type SpeechKind, type Voices } from "./contract.ts";
 import { AutosaveRow } from "./autosave-row.tsx";

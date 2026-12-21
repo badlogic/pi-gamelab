@@ -165,7 +165,7 @@ function run(dir: string, tests: readonly string[]): Promise<{ code: number; out
 				"--conditions=source",
 				"--disable-warning=ExperimentalWarning",
 				// Page stand-in tests (`*.test.tsx`) load the stand-ins' register first.
-				...(tests.some((test) => test.endsWith(".tsx")) ? ["--import", "@earendil-works/p4/v1/testing/page"] : []),
+				...(tests.some((test) => test.endsWith(".tsx")) ? ["--import", "@earendil-works/pi-roam/v1/testing/page"] : []),
 				"--test",
 				"--test-timeout=120000",
 				"--test-force-exit",

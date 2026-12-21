@@ -5,9 +5,9 @@
 // the robot's answers are spoken in the lab's voice, and talking over the robot stops it. A parent looking "as the
 // child" gets a button back to the parent view.
 
-import { AgentConversation } from "@earendil-works/p4/v1/sessions";
-import { type Context, reportError, type SessionId } from "@earendil-works/p4/v1";
-import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { type Context, reportError, type SessionId } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type Action,
 	ErrorLine,
@@ -16,8 +16,8 @@ import {
 	useAction,
 	useHeld,
 	useMessages,
-} from "@earendil-works/p4/v1/web";
-import { useMainConversation } from "@earendil-works/p4/v1/web/sessions";
+} from "@earendil-works/pi-roam/v1/web";
+import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { Button } from "@earendil-works/elanor-react";
 import {
 	memo,

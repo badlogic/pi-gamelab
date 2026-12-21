@@ -4,8 +4,8 @@
 // the frame's `useAction` (the address asked again for a new game or revision only, never for another language); a
 // refused address shows its words in the frame's place, for that game and revision.
 
-import { reportError } from "@earendil-works/p4/v1";
-import { ErrorLine, type Owned, useAction } from "@earendil-works/p4/v1/web";
+import { reportError } from "@earendil-works/pi-roam/v1";
+import { ErrorLine, type Owned, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { GAME_MESSAGE, type GameId } from "./contract.ts";
 import type { Play } from "./robot-held.ts";

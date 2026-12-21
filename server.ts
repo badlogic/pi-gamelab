@@ -15,17 +15,17 @@ import {
 	idOf,
 	invalid,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	SessionId,
 	ThingsList,
 	Workspace,
 	WorkspaceId,
 	withTicks,
-} from "@earendil-works/p4/v1";
-import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
-import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
-import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+} from "@earendil-works/pi-roam/v1";
+import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
+import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
+import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	admitOwner,
 	Http,
@@ -35,9 +35,9 @@ import {
 	Things,
 	thingServer,
 	workspaceServer,
-} from "@earendil-works/p4/v1/server";
-import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
+} from "@earendil-works/pi-roam/v1/server";
+import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
 	DEFAULT_SOURCES,
 	GAME_MESSAGE,
@@ -95,7 +95,7 @@ export default defineFacet((host) => {
 				for (const [key, value] of staged) if (value.expiresAt < now) staged.delete(key);
 				const attempt = crypto.randomUUID();
 				// Admitted by `admitOwner`: the caller is a person.
-				const { person } = principal as Extract<P4Principal, { kind: "person" }>;
+				const { person } = principal as Extract<PiRoamPrincipal, { kind: "person" }>;
 				staged.set(attempt, { person, token, expiresAt: now + STAGED_MS });
 				return { attempt };
 			},
@@ -382,13 +382,13 @@ function defined<T extends object>(changes: T): Partial<T> {
 
 /** The calling person's id, none for anyone else. */
 function personOf(ctx: Ctx): string | undefined {
-	const principal = ctx.principal as P4Principal | undefined;
+	const principal = ctx.principal as PiRoamPrincipal | undefined;
 	return principal?.kind === "person" ? principal.person : undefined;
 }
 
 /** A single-use address of `path` for the calling sign-in. */
 async function signedUrl(signIns: Reference<typeof SignIns>, ctx: Ctx, path: string): Promise<string> {
-	const principal = ctx.principal as P4Principal | undefined;
+	const principal = ctx.principal as PiRoamPrincipal | undefined;
 	if (principal?.kind !== "person" || principal.signIn === undefined)
 		throw forbidden("gamelab: a game or the voice needs a person's sign-in");
 	return (await signIns.urlToken({ signIn: principal.signIn, path }, ctx)).url;

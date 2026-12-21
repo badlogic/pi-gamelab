@@ -3,8 +3,8 @@
 // a quiet "Saving…" or "Saved" at its end, a refusal or an invalid value under it with the text kept (the next
 // keystroke or leaving tries again). The field follows the stored value while the person isn't editing it.
 
-import { ErrorLine, InputRow, type Owned, useAction, useMessages, ValueRow } from "@earendil-works/p4/v1/web";
-import type { Context } from "@earendil-works/p4/v1";
+import { ErrorLine, InputRow, type Owned, useAction, useMessages, ValueRow } from "@earendil-works/pi-roam/v1/web";
+import type { Context } from "@earendil-works/pi-roam/v1";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messages } from "./plugin.ts";
 

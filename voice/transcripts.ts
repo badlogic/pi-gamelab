@@ -2,7 +2,7 @@
 // Sends go one at a time in the order spoken; a send that fails because the link is down (the reference is gone, a
 // ping timeout) is kept and tried again, through whatever reference the conversation has by then. Each transcript keeps
 // its request ID across attempts, so one the server already admitted is not placed twice.
-import { isChordError } from "@earendil-works/p4/v1";
+import { isChordError } from "@earendil-works/pi-roam/v1";
 
 /** Where transcripts go: the conversation's current reference. */
 export type TranscriptTarget = {

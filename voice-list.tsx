@@ -3,8 +3,8 @@
 // lab's sample route (`sample.ts`: synthesized on the server, kept there per voice, speed and text) as the signed-in
 // person; one plays at a time, a new one stopping the one before.
 
-import { reportError, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/p4/v1";
-import { CheckIcon, RowList, ChoiceRow, RowHeading, useMessages } from "@earendil-works/p4/v1/web";
+import { reportError, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { CheckIcon, RowList, ChoiceRow, RowHeading, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { SAMPLE_PATH, type VoiceChoice, type Voices } from "./contract.ts";
 import { messages } from "./plugin.ts";
 

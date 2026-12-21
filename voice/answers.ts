@@ -3,7 +3,7 @@
 // also a message that carries tool calls, whose text is complete ("closed") as soon as a tool call follows it, so it
 // is spoken before the tool runs.
 
-import type { AssistantMessage, ConversationView } from "@earendil-works/p4/v1/web";
+import type { AssistantMessage, ConversationView } from "@earendil-works/pi-roam/v1/web";
 
 /** An agent answer; `entry` is its entry's ID once committed (the streaming one has none yet). */
 export type Answer = { key: string; text: string; done: boolean; closed: boolean; entry?: number };

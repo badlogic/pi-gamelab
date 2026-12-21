@@ -7,9 +7,9 @@
 		"./contract": "./contract.ts"
 	},
 	"peerDependencies": {
-		"@earendil-works/p4": "^1.10.0"
+		"@earendil-works/pi-roam": "^1.10.0"
 	},
 	"devDependencies": {
-		"@earendil-works/p4": "1.10.0"
+		"@earendil-works/pi-roam": "1.10.0"
 	}
 }

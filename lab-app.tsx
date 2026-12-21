@@ -6,7 +6,7 @@
 // head, with its way up and its name renamed in place), as the window's title bar names no screen. An app draws the
 // main area to its edges: each screen insets what it draws (Elanor's `Container`), but the child's, which fills it.
 
-import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { idOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	AppCannotShow,
 	type AppProps,
@@ -18,8 +18,8 @@ import {
 	useMessages,
 	useThing,
 	useThings,
-} from "@earendil-works/p4/v1/web";
-import { useChrome } from "@earendil-works/p4/v1/web/chrome";
+} from "@earendil-works/pi-roam/v1/web";
+import { useChrome } from "@earendil-works/pi-roam/v1/web/chrome";
 import { Container, IconButton } from "@earendil-works/elanor-react";
 import type { ReactNode } from "react";
 import { LabApp, type RobotId, RobotKind } from "./contract.ts";

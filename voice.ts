@@ -5,8 +5,8 @@
 // voice is the lab's own room (`p2-gamelab-<robot>`), its speaker the person holding Play on the robot. The socket
 // closes when the person loses Play, when the service goes, or when the page goes.
 
-import { type Ctx, checkValue, contribute, type P4Principal, type PersonId, WorkspaceId, withTicks } from "@earendil-works/p4/v1";
-import { abortWhenLost, Http, type HttpRequest, People } from "@earendil-works/p4/v1/server";
+import { type Ctx, checkValue, contribute, type PiRoamPrincipal, type PersonId, WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
+import { abortWhenLost, Http, type HttpRequest, People } from "@earendil-works/pi-roam/v1/server";
 import { RobotId, RobotKind, ROOM_PATH } from "./contract.ts";
 import { gamelabPlugin } from "./plugin.ts";
 import { speechAt, withToken } from "./speech.ts";
@@ -35,7 +35,7 @@ function roomOf(robot: string): string {
 /** Bridges the page's `socket` to the service's room, as the request's person, while they keep Play on the robot. */
 async function bridge(socket: import("ws").WebSocket, request: HttpRequest, ctx: Ctx): Promise<void> {
 	const { workspace, robot } = request.params;
-	const principal = ctx.principal as P4Principal | undefined;
+	const principal = ctx.principal as PiRoamPrincipal | undefined;
 	if (checkValue(WorkspaceId, workspace) !== undefined || checkValue(RobotId, robot) !== undefined || principal?.kind !== "person") {
 		socket.close(1008, "Not a robot");
 		return;

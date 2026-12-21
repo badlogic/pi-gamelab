@@ -1,13 +1,13 @@
 // The speech service's Settings part (`speech-parts.tsx`) on page stand-ins: an address autosave still out when the
 // person leaves keeps its object held (the row's action names it), and a token's save its staging object too, so the
 // page's eviction past its linger cap never cancels the save. Run with `node --conditions=source --import
-// @earendil-works/p4/v1/testing/page --test test/speech-settings.test.tsx`.
+// @earendil-works/pi-roam/v1/testing/page --test test/speech-settings.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, type Context, type ThingId } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
-import { useThing } from "@earendil-works/p4/v1/web";
+import { allow, constant, BACKGROUND_CONTEXT as context, type Context, type ThingId } from "@earendil-works/pi-roam/v1";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { type PageStandIns, pageStandIns, standIn } from "@earendil-works/pi-roam/v1/testing/page";
+import { useThing } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useEffect } from "react";
 import { SpeechAttempts, SpeechKind } from "../contract.ts";

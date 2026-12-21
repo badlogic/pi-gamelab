@@ -2,7 +2,7 @@
 // app's hold: Play gives each), the robot's snapshot (`RobotHeld`), and what a tick lets a reader do (`Play`: the
 // child; `Configure`: a parent, Play's and Build's members too; `SpeechManage`: the owner). Types and data only.
 
-import type { Access, Held } from "@earendil-works/p4/v1/web";
+import type { Access, Held } from "@earendil-works/pi-roam/v1/web";
 import type { RobotKind, SpeechKind } from "./contract.ts";
 
 /** What the lab's app reads of its robot: the settings, its session, the games and the one shown (Play gives each). */

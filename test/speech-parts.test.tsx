@@ -1,12 +1,12 @@
 // The Speech service's make form on page stand-ins (`speech-parts.tsx`): a token the server refuses to stage is the
 // form's line (missing, in the refusal's words), never a form waiting for good; the next edit asks again. Run with
-// `node --conditions=source --import @earendil-works/p4/v1/testing/page --test test/speech-parts.test.tsx`.
+// `node --conditions=source --import @earendil-works/pi-roam/v1/testing/page --test test/speech-parts.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import type { MakeState } from "@earendil-works/p4/v1/web";
+import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import type { MakeState } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { SpeechAttempts } from "../contract.ts";
 import { SpeechMake } from "../speech-parts.tsx";

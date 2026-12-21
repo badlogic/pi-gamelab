@@ -3,8 +3,8 @@
 // has a role here (Share, in its sheet), an invite link for the child, and the lab's whole Settings face. Every part is
 // the kind's own, embedded with `ThingPart`.
 
-import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
-import { type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
+import { type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ActionRow,
 	GroupIcon,
@@ -18,7 +18,7 @@ import {
 	useLinks,
 	useMessages,
 	useThings,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import type { RobotId } from "./contract.ts";
 import styles from "./lab.module.css";

@@ -1,11 +1,11 @@
 // The Games tab's controls (`games-panel.tsx`) on page stand-ins: Show the robot and More are acts of their own, as are
 // a game sheet's Show, Undo and its hide switch: one pressed while another's call is out still goes, either way round,
 // and each says its own refusal.
-// Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test test/games-panel.test.tsx`.
+// Run with `node --conditions=source --import @earendil-works/pi-roam/v1/testing/page --test test/games-panel.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import type { GameId, GameRow } from "../contract.ts";
 import { GameSheet, GamesPanel } from "../games-panel.tsx";

@@ -2,7 +2,7 @@
 // age, the language); the Robot's and the Speech service's Settings parts and the Speech service's make form; the
 // lab's app (the robot for the child, the transcript and games for the parent, deciding on the chrome); its texts.
 
-import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	appView,
 	CloudIcon,
@@ -16,7 +16,7 @@ import {
 	useMakeState,
 	useMessages,
 	workspacePage,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { LabApp, Lab, RobotKind, SpeechKind } from "./contract.ts";
 import { LabAppView } from "./lab-app.tsx";

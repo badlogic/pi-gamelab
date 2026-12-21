@@ -4,8 +4,8 @@
 // service (Manage: the owner); the child, who has neither, gets 403. Samples are kept in memory per service, voice,
 // speed and text (at most `KEPT` of them, the least recently played going first), so a voice tried again costs nothing.
 
-import { type Ctx, checkValue, contribute, WorkspaceId, withTicks } from "@earendil-works/p4/v1";
-import { Http, type HttpRequest, type HttpResponse } from "@earendil-works/p4/v1/server";
+import { type Ctx, checkValue, contribute, WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
+import { Http, type HttpRequest, type HttpResponse } from "@earendil-works/pi-roam/v1/server";
 import { Language, RobotKind, SAMPLE_PATH, SAMPLE_TEXT, SpeechKind, VoiceChoice } from "./contract.ts";
 import { gamelabPlugin } from "./plugin.ts";
 import { type SpeechRow, speechAt, withToken } from "./speech.ts";

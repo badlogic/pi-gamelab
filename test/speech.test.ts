@@ -3,7 +3,7 @@
 // any tool result exists; a committed message with text and a tool call is spoken too, not only a final answer.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { ConversationView } from "@earendil-works/p4/v1/web";
+import type { ConversationView } from "@earendil-works/pi-roam/v1/web";
 import { responses } from "../voice/answers.ts";
 import { SpeechChunker } from "../voice/speech-text.ts";
 

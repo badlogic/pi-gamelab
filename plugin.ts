@@ -1,6 +1,6 @@
 // The game lab plugin's name maker and messages. Keep the catalog's templates out of the file p4 reads for the name.
 
-import { plugin } from "@earendil-works/p4/v1";
+import { plugin } from "@earendil-works/pi-roam/v1";
 import { CATALOG } from "./messages.ts";
 
 /** The maker of every name in the game lab (`demo.gamelab.<short>`). */

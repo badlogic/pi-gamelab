@@ -2,11 +2,11 @@
 // parent renders it again with new callbacks; a secret field saves only on Enter or leaving it; a commit saves once,
 // also when Enter and leaving the field come while its save is out; a later text committed while a save is out saves
 // too, a text typed back to the stored value included, and an earlier save landing meanwhile never puts its text back.
-// Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test test/autosave-row.test.tsx`.
+// Run with `node --conditions=source --import @earendil-works/pi-roam/v1/testing/page --test test/autosave-row.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Context } from "@earendil-works/p4/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { BACKGROUND_CONTEXT as context, type Context } from "@earendil-works/pi-roam/v1";
+import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { useEffect, useState } from "react";
 import { AutosaveRow } from "../autosave-row.tsx";

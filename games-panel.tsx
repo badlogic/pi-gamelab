@@ -21,7 +21,7 @@ import {
 	useAction,
 	useMessages,
 	VisibilityOffIcon,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/pi-roam/v1/web";
 import { memo, useMemo, useState } from "react";
 import type { GameId, GameRow } from "./contract.ts";
 import styles from "./lab.module.css";

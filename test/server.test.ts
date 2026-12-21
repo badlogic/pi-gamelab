@@ -13,16 +13,16 @@ import {
 	type Context,
 	type Ctx,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PersonId,
 	type Reference,
 	ThingsList,
 	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
-import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
-import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
-import { owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+} from "@earendil-works/pi-roam/v1";
+import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
+import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
+import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { owner, person, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
 import {
 	GAME_PATH,
 	type GameId,
@@ -41,9 +41,9 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 let speech: Server;
 let speeches = 0;
 let t: TestServer;
-let parent: P4Principal;
-let child: P4Principal;
-let stranger: P4Principal;
+let parent: PiRoamPrincipal;
+let child: PiRoamPrincipal;
+let stranger: PiRoamPrincipal;
 let lab: WorkspaceId;
 let robot: RobotId;
 let session: string;
@@ -145,7 +145,7 @@ function listed(workspace: string, kind: KindName) {
 }
 
 /** A GET of `path` on the test server as `who` (none: no sign-in): its status, headers and body. */
-async function get(path: string, who: P4Principal | undefined) {
+async function get(path: string, who: PiRoamPrincipal | undefined) {
 	const reply = await fetch(`http://127.0.0.1:${t.port}${path}`, {
 		headers: who === undefined ? {} : { authorization: `Bearer ${t.token(who)}` },
 	});
@@ -153,13 +153,13 @@ async function get(path: string, who: P4Principal | undefined) {
 }
 
 /** Runs `fn` with the robot as `who` holds it. */
-async function asHolder<T>(who: P4Principal, fn: (ref: Reference<typeof RobotKind.contract>, ctx: Ctx) => Promise<T>) {
+async function asHolder<T>(who: PiRoamPrincipal, fn: (ref: Reference<typeof RobotKind.contract>, ctx: Ctx) => Promise<T>) {
 	const client = await t.client(who, context);
 	return client.root(async (ctx) => fn(await ctx.get(RobotKind.contract, { workspace: lab, thing: robot }), ctx), context);
 }
 
 /** A person as the one who makes something. */
-function by(who: P4Principal) {
+function by(who: PiRoamPrincipal) {
 	return { kind: "person", person: (who as { person: PersonId }).person } as const;
 }
 

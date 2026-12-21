@@ -3,7 +3,7 @@
 // game may load from. Each row applies at once (a text on Save or Enter); read only without Configure.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { type Context, checkValue } from "@earendil-works/p4/v1";
+import { type Context, checkValue } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	type Held,
@@ -15,7 +15,7 @@ import {
 	useMessages,
 	useSheet,
 	ValueRow,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useState } from "react";
 import { type RobotKind, SOURCES_MAX, SourceHost, type VoiceChoice, type Voices } from "./contract.ts";
 import { playSample, type SampleFrom, stopSample, VoiceList } from "./voice-list.tsx";

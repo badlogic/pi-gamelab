@@ -2,12 +2,12 @@
 // picks overlap, as each tap did before), in the order picked; the robot shows the latest one asked (its `show`,
 // `server.ts`). The voice room's address keeps the robot held while it is out, past the screen's end. The robot here is
 // a snapshot of a held stand-in object (`SpeechAttempts`, the lab's own) with the calls a case answers. Run with
-// `node --conditions=source --import @earendil-works/p4/v1/testing/page --test test/kid-view.test.tsx`.
+// `node --conditions=source --import @earendil-works/pi-roam/v1/testing/page --test test/kid-view.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { useHeld } from "@earendil-works/p4/v1/web";
+import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useMemo } from "react";
 import { type GameId, SpeechAttempts } from "../contract.ts";
