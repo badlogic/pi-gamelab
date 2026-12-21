@@ -8,31 +8,44 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 - **Game lab** (`demo.gamelab.lab`), a workspace kind. It opens with its own app and is made with:
   - its **Robot**, fixed: the settings, the games, and the game on the child's screen;
   - starter **Robot rules** (the prompt plugin's instructions, kid-safety text the parent edits);
-  - **Coding tools** with every tool switched off: the robot has no files and no shell.
+  - **Coding tools** with every tool switched off: the robot has no files and no shell;
+  - its **Speech service**, fixed (below).
 
   Its session ("Robot") is made right after it, shared, so the lab's people talk to the robot.
-- **Speech service** (`demo.gamelab.speech`): the sts-server's address and token. The owner makes it once in Pi. The
-  token is staged by `SpeechAttempts` (no make input holds it) and kept in Secrets; no page or worker ever gets it.
+  The make form asks for the child, age, language, the robot's name, and the speech service's address
+  (`voice.mariozechner.at` prefilled) and token (optional: set later in the Robot tab).
+- **Speech service** (`demo.gamelab.speech`): the sts-server's address and token, one per lab, made with it. The make
+  form's token is staged by `SpeechAttempts` (no make input holds it); a later one goes to its `setToken`. It is kept
+  in Secrets; no page or worker gets it back. Admins of the lab (its maker) manage it. Without a token the child's
+  voice says so (the room closes with 1013 and its reason, retried every 10 s).
+- **Agents set a lab up** (`demo__gamelab__lab__make`, at Admin of the place): the lab with all of the robot's settings,
+  the speech service's address and token; then `demo__gamelab__robot__settings`, `__configure`, `__voices` and
+  `demo__gamelab__speech__read`, `__configure` change it.
 - **The app** (`demo.gamelab.app`) shows different things depending on who reads it:
-  - **Child** (Participant): the robot's face (pibot's WebGL face), what he said, and his games as big buttons. A tap
-    wakes the voice (p2's voice pipeline, `voice/`). A game shown fills the screen, with a robot button back.
+  - **Child** (Participant): the robot (a round face with two glowing eyes that follow the voice: listening, hearing,
+    thinking, speaking), what he said, and his games as big buttons. The voice (p2's voice pipeline, `voice/`) starts
+    with the screen. A game shown fills the screen, with the same robot, small, as the button back.
     The app asks for no chrome (`frame: "app"`, `useChrome(false)`).
   - **Parent** (Editor): p4's chrome around the app (the window's title bar: the statuses and the account), one title
     row (the lab's name; the robot, the child and the language; View as child; the gear to the lab's Settings, whose
     face renames the lab in its head), the robot session's own view (chat, composer, tool cards), and tabs:
     - **Games**: what the child's screen shows now, with Show the robot; the games as cards (a tap plays one for the
       parent, ⋯ opens its sheet: Play here, Show on the child's screen, Rename, Undo, Hidden, Delete behind a confirm);
-    - **Robot**: the robot's Settings part, the Robot rules' Settings part, the people here, an invite link, and the
-      lab's whole Settings;
+    - **Robot**: the robot's Settings part, the Speech service's, the Robot rules', the people here, an invite link,
+      and the lab's whole Settings;
     - beside the chat on a desktop; on a phone Chat, Games and Robot, each tab a history step (`~games`, `~robot`).
     - A game played (`~game/<id>`) fills the main area under a bar: Back, Show on the child's screen, Start again, ⋯.
-    - A target the Settings open (Robot rules, Pi's Speech service) shows in the app under ← back to the lab; it names
+    - A target the Settings open (Robot rules, the Speech service) shows in the app under ← back to the lab; it names
       itself (a Settings face in its own head, with its way up, "‹ <place> Settings").
     - The app draws the main area to its edges: each screen insets itself (Elanor's `Container`), but the child's.
   - **No lab** (the app named at home): the labs right below Pi as cards, and New game lab.
 - **Agent tools** (`demo__gamelab__robot`): list, read, make, rewrite, edit, undo, open, close, errors. A prompt
-  section makes the agent the child's robot: it speaks the lab's language in short sentences, makes games, and knows
-  which hosts a game may load from.
+  section splits the robot's session in two. The main conversation is the child's robot: it speaks the lab's language
+  in short sentences, says what will happen, and hands every game's making or change to a builder subagent
+  (`pi__subagents__tools__spawn`, tools `demo__gamelab__robot`), never waiting for it. So a child's barge-in (which
+  stops the main run, by design) only stops its talk, and it answers what the child just said; the builder's report
+  comes back as a message, and the robot tells the child. The builder makes and changes the games and knows which
+  hosts a game may load from.
 - **Games** are self-contained HTML pages in the plugin's table (at most 512 KiB; the page before the last change is
   kept for one undo). Each is served by `GET /x/demo.gamelab/game/<lab>/<robot>/<game>` at a single-use address:
   - Its CSP sandboxes it to an opaque origin (no pi cookie, storage or link).
@@ -53,10 +66,11 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 | `contract.ts` | the kinds, the app, the routes, the schemas |
 | `store.ts` | the tables: robots, games, speech services |
 | `server.ts` | the kinds' servers, the lab's making and its session, the game route, the CSP |
-| `speech.ts` | the nearest speech service, its token for one call, its voices |
+| `speech.ts` | the lab's speech service, its token for one call, its voices |
 | `voice.ts` | the voice room's bridge |
-| `worker.ts` | the agent's tools and prompt section |
-| `web.tsx` | the page's registrations, the lab's make form |
+| `worker.ts` | the agents' tools (a lab's make, the robot's games and settings, the speech service) and the robot's prompt section |
+| `web.tsx` | the page's registrations |
+| `lab-make.tsx` | the lab's make form |
 | `lab-app.tsx` | the app: who reads it, the parent view or the child's, a focused target |
 | `lab-route.ts` | the app's piece of the address (tabs, Settings, View as child, a game played), Back |
 | `parent-view.tsx` | the parent view: title row, chat, tabs, the player |
@@ -65,8 +79,7 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 | `lab-list.tsx` | the app without a lab: the labs in Pi, New game lab |
 | `kid-view.tsx` | the child's screen, the face, the voice hook |
 | `game-frame.tsx` | a game in a sandboxed frame |
-| `robot-settings.tsx`, `speech-parts.tsx` | Settings parts and the speech service's make form |
-| `robot-face.ts` | pibot's face, ported as is |
+| `robot-settings.tsx`, `speech-parts.tsx` | Settings parts, the speech service's rows in the make form |
 | `voice/` | p2's voice pipeline, ported (engine, barge-in, playback, interruption, transcripts, protocol) |
 
-Type check: `/tmp/rework/game-lab/tc/check.sh` (a copy of this folder beside the base worktree's node_modules).
+Type check: `/home/badlogic/.cache/gamelab-tc/check.sh` (a copy of this folder beside p4-live's node_modules).

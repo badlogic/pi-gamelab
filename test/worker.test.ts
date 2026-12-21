@@ -1,15 +1,28 @@
-// The robot's tools and prompt with an agent on a faux model (`testHarness`, only `/v1*` imports): a robot in the
-// agent's session (as a lab's comes down to its session), the prompt section that makes the agent the child's robot,
-// and a script that makes a game, opens it on the child's screen, edits it exactly once, reads it, lists it, and
-// closes it; an edit whose text isn't in the page is refused with what to do.
+// The game lab's tools and the robot's prompt with an agent on a faux model (`testHarness`, only `/v1*` imports): a
+// setup agent (Admin at Pi) makes a lab with its robot's settings and its speech service's address and token, then
+// reads and changes them, the token kept in Secrets; a robot in the agent's session (as a lab's comes down to its
+// session), the prompt section that makes the main agent the child's robot handing the games' work to a builder
+// subagent (and tells the builder how to make them), and a script that makes a game, opens it on the child's screen,
+// edits it exactly once, reads it, lists it, and closes it; an edit whose text isn't in the page is refused with what
+// to do.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/pi-roam/v1";
-import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { owner, TEST_MODEL_PROVIDER, type TestHarness, type TestServer, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, type KindName, type PersonId, sessionOf } from "@earendil-works/pi-roam/v1";
+import { makeThing, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
+import {
+	owner,
+	TEST_MODEL_PROVIDER,
+	type TestHarness,
+	type TestServer,
+	testHarness,
+	testServer,
+	thingsStore,
+} from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { RobotKind } from "../contract.ts";
+import { DEFAULT_SOURCES, RobotKind } from "../contract.ts";
+import { LabStore } from "../store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -38,7 +51,7 @@ async function robotHere(): Promise<string> {
 				{
 					workspace: h.workspace,
 					name: "Robot",
-					input: { child: "Leo", age: 8, language: "de", model: null },
+					input: { robot: "Robo", child: "Leo", age: 8, language: "de", voice: null, sources: [...DEFAULT_SOURCES], model: null },
 					by: { kind: "person", person: (me as { person: PersonId }).person },
 				},
 				ctx,
@@ -70,10 +83,18 @@ it("tells the agent it is the child's robot, in the lab's language, and which ho
 	assert.match(section, /devicePixelRatio/);
 	assert.match(section, /Touch first: big targets, nothing that needs hover/);
 	assert.match(section, /started on the first tap/);
-	// Every change is said before it is made: one spoken sentence in the message that calls the tool.
-	assert.match(section, /before any tool call, first say in one short spoken sentence what you are about to do/);
-	assert.match(section, /in the same message as the tool call, then call the\s+tool/);
-	assert.match(section, /Never call a tool without saying first what you do/);
+	// The robot stays ready to talk: it says what will happen and hands the work to a builder subagent, never waiting;
+	// a barge-in ends its turn, never the builder's work.
+	assert.match(section, /You never make or change a game yourself: a builder does, while you keep talking/);
+	assert.match(section, /Say in one short sentence what will happen/);
+	assert.match(section, /pi__subagents__tools__spawn\(\{ name: "builder", context: "fresh",\s+tools: \["demo__gamelab__robot"\]/);
+	assert.match(section, /Never wait\s+for a builder/);
+	assert.match(section, /new words from Leo end your turn, never the builder's work/);
+	// The child hears of no builder: the robot speaks of the work as its own.
+	assert.match(section, /Leo never hears of the\s+builder: never mention builders, helpers, subagents or tools/);
+	// The builder makes the games and reports to the robot, not the child.
+	assert.match(section, /If your first message is a builder's task, you are\s+the builder/);
+	assert.match(section, /Your answer goes to the robot, not the child/);
 });
 
 it("makes, opens, edits, reads, lists and closes a game from a script; an edit of text not there is refused", async () => {
@@ -120,3 +141,73 @@ it("makes, opens, edits, reads, lists and closes a game from a script; an edit o
 	await h.ask("Noch einmal", context);
 	assert.match(h.results().at(-1)!.text, /oldText isn't in game/);
 });
+
+it("sets a lab up as a setup agent: the robot's settings and the speech service's address and token", async () => {
+	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+	// Pi's file vault is seeded when its kind registers: the token waits for it.
+	await eventually(
+		() => t.host.root(async (ctx) => (await ctx.get(OneThing, { kind: "pi.secrets.file" as KindName })).thing.value, context),
+		(vault) => vault !== "",
+	);
+	const me = { kind: "person", person: (await owner(t, context)).person } as const;
+	const store = await thingsStore(t.host, context);
+	await store.setRole({ workspace: pi, party: { kind: "agent", session: sessionOf(h.workspace) }, role: "admin", source: me, by: me }, context);
+	h.respond([
+		fauxAssistantMessage(
+			[
+				fauxToolCall("codemode", {
+					code:
+						"const made = await tools.demo__gamelab__lab__make({ workspace: " +
+						JSON.stringify(pi) +
+						', name: "Leo\'s lab", child: "Leo", age: 6, language: "en", robot: "Bolt", sources: ["unpkg.com"], ' +
+						'speechUrl: "https://voice.example.test/", token: "sts-secret" }); ' +
+						'await tools.demo__gamelab__robot__configure({ robot: made.robot, age: 7, voice: { engine: "kokoro", voice: "af", speed: 1.1 } }); ' +
+						"const settings = await tools.demo__gamelab__robot__settings({ robot: made.robot }); " +
+						"const before = await tools.demo__gamelab__speech__read({ speech: made.speech }); " +
+						'await tools.demo__gamelab__speech__configure({ speech: made.speech, url: "https://voice2.example.test" }); ' +
+						"const after = await tools.demo__gamelab__speech__read({ speech: made.speech }); " +
+						"return { ...made, settings, before, after };",
+				}),
+			],
+			{ stopReason: "toolUse" },
+		),
+		fauxAssistantMessage([fauxText("Done.")]),
+	]);
+	assert.equal((await h.ask("Set up a game lab for Leo", context)).status, "done");
+	const made = answer(0) as {
+		workspace: string;
+		speech: string;
+		settings: Record<string, unknown>;
+		before: Record<string, unknown>;
+		after: Record<string, unknown>;
+	};
+	assert.deepEqual(made.settings, {
+		robot: "Bolt",
+		child: "Leo",
+		age: 7,
+		language: "en",
+		voice: { engine: "kokoro", voice: "af", speed: 1.1 },
+		sources: ["unpkg.com"],
+	});
+	assert.deepEqual(made.before, { url: "https://voice.example.test", tokenSet: true });
+	assert.deepEqual(made.after, { url: "https://voice2.example.test", tokenSet: true });
+	// The token is in Secrets under the lab's speech service, never in its row.
+	const token = await t.host.root(async (ctx) => {
+		const row = (await (await ctx.get(LabStore, {})).speeches.one.page({ speech: made.speech }, 1, ctx)).items[0]!;
+		assert.equal(row.workspace, made.workspace, "the speech service lives in the lab");
+		const value = await (await ctx.get(Secrets, {})).get({ thing: made.speech as never, token: row.token }, ctx);
+		return new TextDecoder().decode(value);
+	}, context);
+	assert.equal(token, "sts-secret");
+});
+
+/** Polls `read` until `done` holds (10 s at most). */
+async function eventually<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
+	const deadline = Date.now() + 10_000;
+	for (;;) {
+		const value = await read();
+		if (done(value)) return value;
+		if (Date.now() > deadline) throw new Error("eventually: never");
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+}

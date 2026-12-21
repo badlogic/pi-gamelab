@@ -97,9 +97,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a token the server refuses to stage is the make form's line, never a form waiting for good (ERNDL-1789)",
 		file: "speech-parts.tsx",
-		find: 'staging.kind === "failed"\n\t\t\t\t\t\t? { kind: "missing", line: staging.error }',
-		replace: 'staging.kind === "failed"\n\t\t\t\t\t\t? { kind: "waiting" }',
-		tests: ["test/speech-parts.test.tsx"],
+		find: 'if (staging.kind === "failed") return { kind: "missing", line: staging.error };',
+		replace: 'if (staging.kind === "failed") return { kind: "waiting" };',
+		tests: ["test/lab-make.test.tsx"],
 		fails: "the refusal is the form's line",
 	},
 	{
@@ -124,7 +124,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "return request !== undefined && staged?.request === request ? staged.staging : WAITING;",
 		replace:
 			"return request !== undefined && staged !== undefined && (staged.request as typeof request).token === request.token ? staged.staging : WAITING;",
-		tests: ["test/speech-parts.test.tsx"],
+		tests: ["test/lab-make.test.tsx"],
 		fails: "the earlier answer for x never shows",
 	},
 	{

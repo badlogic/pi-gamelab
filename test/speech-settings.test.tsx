@@ -1,6 +1,6 @@
 // The speech service's Settings part (`speech-parts.tsx`) on page stand-ins: an address autosave still out when the
-// person leaves keeps its object held (the row's action names it), and a token's save its staging object too, so the
-// page's eviction past its linger cap never cancels the save. Run with `node --conditions=source --import
+// person leaves keeps its object held (the row's action names it), and a token's save too, so the page's eviction past
+// its linger cap never cancels the save. Run with `node --conditions=source --import
 // @earendil-works/pi-roam/v1/testing/page --test test/speech-settings.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
@@ -65,12 +65,12 @@ let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
 /**
- * The part on a page whose speech service's `setUrl` and staging object's `stage` answer as given; with the other speech
- * things (`OTHERS`) to push it out of the linger.
+ * The part on a page whose speech service's `setUrl` and `setToken` answer as given; with the other speech things
+ * (`OTHERS`) to push it out of the linger.
  */
 async function opened(serve: {
 	readonly setUrl?: (url: string, ctx: Context) => Promise<null>;
-	readonly stage?: (ctx: Context) => Promise<{ readonly attempt: string }>;
+	readonly setToken?: (token: string, ctx: Context) => Promise<null>;
 }): Promise<PageStandIns> {
 	page = await pageStandIns(
 		{
@@ -91,7 +91,7 @@ async function opened(serve: {
 					serve: (host) =>
 						host.serve(
 							SpeechAttempts,
-							() => ({ stage: (_args, ctx) => serve.stage?.(ctx) ?? Promise.resolve({ attempt: "test" }) }),
+							() => ({ stage: async () => ({ attempt: "probe" }) }),
 							{ admit: () => constant(allow({})) },
 						),
 				},
@@ -99,7 +99,7 @@ async function opened(serve: {
 					url: () => constant("https://example.test"),
 					tokenSet: () => constant(false),
 					listVoices: async () => null,
-					setToken: async () => null,
+					setToken: (args, ctx) => serve.setToken?.(args.token, ctx) ?? Promise.resolve(null),
 					setUrl: (args, ctx) => serve.setUrl?.(args.url, ctx) ?? Promise.resolve(null),
 				})),
 			],
@@ -154,24 +154,26 @@ it("keeps the object of an address save still out when the person leaves, past t
 	assert.deepEqual(on.errors, []);
 });
 
-// Astra, ERNDL-1793 round 2: a token's save stages it on another object first; only the speech service was kept.
-it("keeps the staging object of a token save still out when the person leaves, past the page's eviction", async () => {
-	const first = Promise.withResolvers<{ readonly attempt: string }>();
+// Astra, ERNDL-1793 round 2: a token's save must keep its object as an address save does.
+it("keeps the object of a token save still out when the person leaves, past the page's eviction", async () => {
+	const first = Promise.withResolvers<null>();
 	let signal: AbortSignal | undefined;
+	let saved: string | undefined;
 	const on = await opened({
-		stage: (ctx) => {
-			if (signal !== undefined) return Promise.resolve({ attempt: "probe" });
-			signal = ctx.abortSignal;
+		setToken: (token, ctx) => {
+			saved = token;
+			signal ??= ctx.abortSignal;
 			return first.promise;
 		},
 	});
 	try {
 		await on.user.type(await on.screen.findByLabelText("New token"), "sk-1{Enter}");
 		await waitFor(() => assert.ok(signal !== undefined));
+		assert.equal(saved, "sk-1", "the token is saved as typed");
 		await leaveAndEvict(on);
-		assert.equal(signal?.aborted, false, "the staging object was kept: its call was never cancelled");
+		assert.equal(signal?.aborted, false, "the save's object was kept: its call was never cancelled");
 	} finally {
-		first.resolve({ attempt: "test" });
+		first.resolve(null);
 	}
 	assert.deepEqual(on.errors, []);
 });

@@ -8,7 +8,7 @@ import { CheckIcon, RowList, ChoiceRow, RowHeading, useMessages } from "@earendi
 import { SAMPLE_PATH, type VoiceChoice, type Voices } from "./contract.ts";
 import { messages } from "./plugin.ts";
 
-/** Whose voices: a robot (its parent: Configure) or the speech service (its owner: Manage), where it is seen. */
+/** Whose voices: a robot (its parent: Configure) or the speech service (an Admin of the lab: Manage), where it is seen. */
 export type SampleFrom = { readonly workspace: WorkspaceId; readonly kind: "robot" | "speech"; readonly thing: string };
 
 /** The sample playing now, stopped by the next. */

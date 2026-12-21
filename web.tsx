@@ -1,30 +1,17 @@
-// The game lab on the page: the lab workspace kind's look and make form (the child's name and
-// age, the language); the Robot's and the Speech service's Settings parts and the Speech service's make form; the
+// The game lab on the page: the lab workspace kind's look and make form (the child's name and age, the language, the
+// robot's name, the speech service's address and token); the Robot's and the Speech service's Settings parts; the
 // lab's app (the robot for the child, the transcript and games for the parent, deciding on the chrome); its texts.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import {
-	appView,
-	CloudIcon,
-	InputRow,
-	type MakeProps,
-	PickRow,
-	PluginTexts,
-	RowList,
-	SmartToyIcon,
-	thingPage,
-	useMakeState,
-	useMessages,
-	workspacePage,
-} from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { appView, CloudIcon, PluginTexts, SmartToyIcon, thingPage, workspacePage } from "@earendil-works/pi-roam/v1/web";
 import { LabApp, Lab, RobotKind, SpeechKind } from "./contract.ts";
 import { LabAppView } from "./lab-app.tsx";
+import { LabMake } from "./lab-make.tsx";
 import { LAB_SETTINGS, labRoute } from "./lab-route.ts";
 import { CATALOG } from "./messages.ts";
 import { gamelabPlugin, messages } from "./plugin.ts";
-import { LANGUAGES, RobotSettings, SETTINGS_READ as ROBOT_SETTINGS_READ } from "./robot-settings.tsx";
-import { SETTINGS_READ as SPEECH_SETTINGS_READ, SpeechMake, SpeechSettings } from "./speech-parts.tsx";
+import { RobotSettings, SETTINGS_READ as ROBOT_SETTINGS_READ } from "./robot-settings.tsx";
+import { SETTINGS_READ as SPEECH_SETTINGS_READ, SpeechSettings } from "./speech-parts.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PluginTexts, [
@@ -49,7 +36,6 @@ export default defineFacet((_host, self) => {
 		title: messages.message("speech"),
 		icon: CloudIcon,
 		views: [],
-		make: { component: SpeechMake },
 		settings: { component: SpeechSettings, read: SPEECH_SETTINGS_READ },
 	});
 	appView(self, {
@@ -65,32 +51,3 @@ export default defineFacet((_host, self) => {
 	});
 	self.contribute(Translations, messages.translations);
 });
-
-/** A new lab's make form: the child's name, their age (optional), the language the robot speaks. */
-function LabMake({ onState }: MakeProps<{ child: string; age?: number; language?: string }>) {
-	const { t } = useMessages(messages);
-	const [child, setChild] = useState("");
-	const [age, setAge] = useState("");
-	const [language, setLanguage] = useState<(typeof LANGUAGES)[number]["value"]>("de");
-	const ageOk = age === "" || (/^\d{1,2}$/.test(age) && Number(age) <= 18);
-	useMakeState(
-		onState,
-		() =>
-			child.trim() === ""
-				? { kind: "missing", line: t("child") }
-				: !ageOk
-					? { kind: "missing", line: t("age") }
-					: {
-							kind: "ready",
-							input: { child: child.trim(), ...(age === "" ? {} : { age: Number(age) }), language },
-						},
-		[child, age, ageOk, language, t],
-	);
-	return (
-		<RowList data={{ "data-lab-make": "" }}>
-			<InputRow label={t("child")} onChange={setChild} value={child} />
-			<InputRow label={t("age")} onChange={setAge} value={age} />
-			<PickRow label={t("language")} onPick={setLanguage} options={LANGUAGES} value={language} />
-		</RowList>
-	);
-}

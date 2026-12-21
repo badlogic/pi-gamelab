@@ -1,9 +1,8 @@
 // The game lab's names, as data every facet imports: the lab workspace kind (`demo.gamelab.lab`, opening with the lab's
 // app), its fixed Robot thing (`demo.gamelab.robot`: the robot's settings, its session, and the games: self-contained
-// HTML pages the robot's agent makes and edits), the Speech service a Pi's owner makes (`demo.gamelab.speech`: the
-// sts-server's address and token, the token in Secrets; a lab uses the nearest one), the owner's token staging
-// (`SpeechAttempts`: a make's input never holds a secret), the app, and the routes a game and the voice room are reached
-// by.
+// HTML pages the robot's agent makes and edits), its fixed Speech service (`demo.gamelab.speech`: the sts-server's
+// address and token, the token in Secrets), the make form's token staging (`SpeechAttempts`: a make's input never
+// holds a secret), the app, and the routes a game and the voice room are reached by.
 
 import {
 	admin,
@@ -56,6 +55,15 @@ export const ERRORS_MAX = 20;
 /** One error line a game reported. */
 export const ErrorLine = str({ max: 2000 });
 
+/** A speech service's address. */
+export const SpeechUrl = str({ min: 1, max: 500, pattern: "^https?://" });
+
+/** A speech service's token, as a person or an agent enters it (kept in Secrets, never in a make's input). */
+export const SpeechToken = str({ min: 1, max: 4096 });
+
+/** A robot's name. */
+export const RobotName = str({ min: 1, max: 40 });
+
 /** A voice of the speech service: its engine, a voice id of it, and the speed. */
 export const VoiceChoice = obj({
 	engine: str({ min: 1, max: 64, pattern: "^[A-Za-z0-9_-]+$" }),
@@ -66,7 +74,7 @@ export type VoiceChoice = Static<typeof VoiceChoice>;
 
 /** The robot's settings, the parent's. `age` 0: not given. */
 export const LabSettings = obj({
-	robot: str({ min: 1, max: 40 }),
+	robot: RobotName,
 	child: str({ min: 1, max: 60 }),
 	age: int({ min: 0, max: 18 }),
 	language: Language,
@@ -110,15 +118,26 @@ export type Voices = Static<typeof Voices>;
 /** The lab's app: the robot for a child, the transcript and games for a parent. */
 export const LabApp = gamelabPlugin.app("app");
 
-/** A game lab: opens with its app; made with its Robot, its Robot rules and its coding tools off; its session after. */
+/**
+ * A game lab: opens with its app; made with its Robot (its settings from the input, the rest the defaults), its Robot
+ * rules, its coding tools off and its Speech service (the address given or `DEFAULT_SPEECH_URL`; the token staged as
+ * `speechAttempt` by the make form, else set later); its session after. Agents make one at Admin: it shapes the
+ * robot's agent.
+ */
 export const Lab = gamelabPlugin.workspace("lab", {
 	leaf: false,
-	make: { atLeast: editor, for: "people" },
+	make: { atLeast: { people: editor, agents: admin } },
 	input: obj({
 		child: str({ min: 1, max: 60 }),
 		age: opt(int({ min: 0, max: 18 })),
 		language: opt(Language),
 		model: opt(ModelChoiceOrNull),
+		robot: opt(RobotName),
+		voice: opt(union([VoiceChoice, nul()])),
+		sources: opt(arr(SourceHost, { max: SOURCES_MAX })),
+		speechUrl: opt(SpeechUrl),
+		/** The make form's token, staged (`SpeechAttempts`): its handle, redeemed once by the Speech service's make. */
+		speechAttempt: opt(str({ min: 1, max: 100 })),
 	}),
 	showsThings: true,
 });
@@ -169,7 +188,7 @@ export const RobotKind = gamelabPlugin.thing("robot", {
 		/** Changes some settings, the others kept. */
 		setSettings: method(
 			obj({
-				robot: opt(str({ min: 1, max: 40 })),
+				robot: opt(RobotName),
 				child: opt(str({ min: 1, max: 60 })),
 				age: opt(int({ min: 0, max: 18 })),
 				language: opt(Language),
@@ -194,17 +213,20 @@ export const RobotKind = gamelabPlugin.thing("robot", {
 			gives: ["play", "saveGame", "editGame", "readGame", "undoGame", "gameErrors"],
 			atLeast: { people: editor, agents: participant },
 		},
+		// Agents at Admin: the settings shape the robot's agent (a setup agent configures, the robot's own doesn't).
 		configure: {
 			label: messages.message("tickConfigure"),
-			for: "people",
 			gives: ["build", "setSettings", "renameGame", "hideGame", "removeGame", "voices"],
-			atLeast: editor,
+			atLeast: { people: editor, agents: admin },
 		},
 	},
 	input: obj({
+		robot: RobotName,
 		child: str({ min: 1, max: 60 }),
 		age: int({ min: 0, max: 18 }),
 		language: Language,
+		voice: union([VoiceChoice, nul()]),
+		sources: arr(SourceHost, { max: SOURCES_MAX }),
 		/** The model the lab's session starts with; null: the nearest session defaults'. */
 		model: ModelChoiceOrNull,
 	}),
@@ -213,36 +235,38 @@ export type RobotId = IdOf<typeof RobotKind>;
 
 export const RobotId = str<RobotId>();
 
-/** The speech service (sts-server): its address and whether its token is set (the token never leaves the server). */
+/**
+ * A lab's speech service (sts-server), made with the lab, fixed: its address and whether its token is set (the token
+ * never leaves the server).
+ */
 export const SpeechKind = gamelabPlugin.thing("speech", {
 	version: 1,
-	make: { atLeast: admin, for: "people" },
 	state: { url: str(), tokenSet: bool() },
 	methods: {
-		setUrl: method(obj({ url: str({ min: 1, max: 500, pattern: "^https?://" }) })),
-		/** Replaces the token with the one staged as `attempt` (`SpeechAttempts`). */
-		setToken: method(obj({ attempt: str({ min: 1, max: 100 }) })),
+		setUrl: method(obj({ url: SpeechUrl })),
+		/** Replaces the token (kept in Secrets). */
+		setToken: method(obj({ token: SpeechToken })),
 		/** The service's voices, null when it doesn't answer. */
 		listVoices: method(obj({}), union([Voices, nul()])),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), for: "people", gives: ["url", "tokenSet"], atLeast: viewer },
-		manage: {
-			label: messages.message("tickManage"),
-			for: "people",
-			gives: ["read", "setUrl", "setToken", "listVoices"],
-			atLeast: admin,
-		},
+		read: { label: messages.message("tickRead"), gives: ["url", "tokenSet"], atLeast: viewer },
+		manage: { label: messages.message("tickManage"), gives: ["read", "setUrl", "setToken", "listVoices"], atLeast: admin },
 	},
-	input: obj({ url: str({ min: 1, max: 500, pattern: "^https?://" }), attempt: str({ min: 1, max: 100 }) }),
+	/** `attempt`: a token the make form staged (`SpeechAttempts`); none: made without a token. */
+	input: obj({ url: SpeechUrl, attempt: opt(str({ min: 1, max: 100 })) }),
 });
+
+export type SpeechId = IdOf<typeof SpeechKind>;
+
+export const SpeechId = str<SpeechId>();
 
 /** The address a new speech service starts with (Mario: prefilled, editable). */
 export const DEFAULT_SPEECH_URL = "https://voice.mariozechner.at";
 
 /**
- * The owner's token staging: `stage` keeps a token in the server's memory a short while for the person who staged it
- * and answers a handle, which a Speech service's make or `setToken` redeems once. A make's input is written down, so
+ * The make form's token staging: `stage` keeps a token in the server's memory a short while for the person who staged
+ * it and answers a handle, which the lab's make redeems once (its Speech service's). A make's input is written down, so
  * it never holds the token itself.
  */
 export const SpeechAttempts = gamelabPlugin.remote("speech-attempts", {
@@ -250,7 +274,7 @@ export const SpeechAttempts = gamelabPlugin.remote("speech-attempts", {
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	methods: { stage: method(obj({ token: str({ min: 1, max: 4096 }) }), obj({ attempt: str() })) },
+	methods: { stage: method(obj({ token: SpeechToken }), obj({ attempt: str() })) },
 });
 
 /** `GET <GAME_PATH>/<workspace>/<lab>/<game>`: a game's page, sandboxed. */

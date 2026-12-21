@@ -63,6 +63,7 @@ describe("the child's screen", () => {
 	// Astra and b1793, milestone 5: a second pick while the first was out was refused as busy and dropped.
 	it("sends a game picked while the last pick is still out, in the order picked", async () => {
 		page = await opened();
+		standInAudio();
 		const first = Promise.withResolvers<null>();
 		const asked: (GameId | null)[] = [];
 		const show: Play["show"] = async ({ game }) => {
@@ -70,7 +71,9 @@ describe("the child's screen", () => {
 			if (game === "a") await first.promise;
 			return null;
 		};
-		page.render(<Screen calls={{ show }} />);
+		// The voice starts with the screen: its room's address stays out, the voice waiting for it.
+		const voiceUrl: Play["voiceUrl"] = () => new Promise(() => {});
+		page.render(<Screen calls={{ show, voiceUrl }} />);
 		await page.user.click(await page.screen.findByText("A"));
 		await page.user.click(await page.screen.findByText("B"));
 		const sent = [...asked];
@@ -93,9 +96,8 @@ describe("the child's screen", () => {
 			},
 		};
 		page.render(<Screen calls={calls} />);
-		// A tap on the face wakes the voice: the microphone opens, then the room's address is asked.
-		await page.user.click(await waitFor(() => document.querySelector<HTMLElement>("[data-face]") ?? fail("the face")));
-		await waitFor(() => assert.equal(asked, 1, "the room's address asked"));
+		// The voice starts with the screen, no tap: the microphone opens, then the room's address is asked.
+		await waitFor(() => assert.ok(asked >= 1, "the room's address asked"));
 		// The screen gone (the voice stopped), then more places let go than may linger: a robot nothing kept would be
 		// released now.
 		await pastLinger(page);
@@ -104,11 +106,6 @@ describe("the child's screen", () => {
 		assert.deepEqual(page.errors, []);
 	});
 });
-
-/** Throws `what` is missing (a wait's look that found nothing yet). */
-function fail(what: string): never {
-	throw new Error(`${what} not drawn yet`);
-}
 
 /**
  * A microphone and an audio context that do nothing, for the voice's start (jsdom has neither): the stream's track,

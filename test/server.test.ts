@@ -1,5 +1,6 @@
 // The game lab on a real test server (only `/v1*` imports, as a third party tests): a lab made by a parent comes with
-// its Robot, its Robot rules and its coding tools off, and right after with its robot session, where no AGENTS.md
+// its Robot, its Robot rules, its coding tools off and its Speech service (the token the make form staged, in Secrets;
+// one made without a token has none until it is set), and right after with its robot session, where no AGENTS.md
 // files or session defaults from Pi reach; the game route serves a game's page in its sandbox (its CSP: an opaque
 // origin, loads from the allowed hosts, nothing sent, framed by the page's origin) to who may play it, a hidden one
 // only to the parent; the sample route answers the parent and the owner (synthesized once, then kept) and refuses the
@@ -21,9 +22,10 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
-import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { owner, person, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
 import {
+	DEFAULT_SPEECH_URL,
 	GAME_PATH,
 	type GameId,
 	Lab,
@@ -77,31 +79,20 @@ before(async () => {
 		() => t.host.root(async (ctx) => (await ctx.get(OneThing, { kind: "pi.secrets.file" as KindName })).thing.value, context),
 		(vault) => vault !== "",
 	);
-	const theOwner = await owner(t, context);
-	// The owner's speech service in Pi: its token staged as the owner, then made (the make's input holds the handle).
-	const { attempt } = await (await t.client(theOwner, context)).root(
+	parent = await person(t, { name: "Mario", in: [pi], role: "editor" }, context);
+	// The make form's token: staged as the parent, the make's input holding only its handle.
+	const { attempt } = await (await t.client(parent, context)).root(
 		async (ctx) => (await ctx.get(SpeechAttempts, {})).stage({ token: "sts-test-token" }, ctx),
 		context,
 	);
 	const port = (speech.address() as { port: number }).port;
-	await t.host.root(
-		async (ctx) =>
-			makeThing(await ctx.get(Things, {}), SpeechKind, {
-				workspace: pi,
-				name: "Speech service",
-				input: { url: `http://127.0.0.1:${port}`, attempt },
-				by: by(theOwner),
-			}, ctx),
-		context,
-	);
-	parent = await person(t, { name: "Mario", in: [pi], role: "editor" }, context);
 	lab = await t.host.root(
 		async (ctx) =>
 			(
 				await makeWorkspace(await ctx.get(Things, {}), Lab, {
 					workspace: pi,
 					name: "Leo's lab",
-					input: { child: "Leo", age: 8, language: "de" },
+					input: { child: "Leo", age: 8, language: "de", speechUrl: `http://127.0.0.1:${port}`, speechAttempt: attempt },
 					by: by(parent),
 				}, ctx)
 			).workspace,
@@ -164,10 +155,14 @@ function by(who: PiRoamPrincipal) {
 }
 
 describe("a lab", () => {
-	it("is made with its robot, its rules and its coding tools off, and its session after", async () => {
+	it("is made with its robot, its rules, its coding tools off and its speech service, and its session after", async () => {
 		assert.deepEqual(
 			(await listed(lab, RobotKind.name)).map(({ name, above }) => ({ name, above })),
 			[{ name: "Robot", above: false }],
+		);
+		assert.deepEqual(
+			(await listed(lab, SpeechKind.name)).map(({ name, above }) => ({ name, above })),
+			[{ name: "Speech service", above: false }],
 		);
 		const tools = (await listed(lab, CodingToolsKind.name)).filter(({ hidden }) => !hidden);
 		assert.equal(tools.at(-1)?.above, false, "the lab's own coding tools apply there");
@@ -196,6 +191,69 @@ describe("a lab", () => {
 		assert.deepEqual(childTicks.sort(), ["play"]);
 		const parentTicks = await asHolder(parent, async (ref) => [...ref.granted].filter((name) => ["play", "build", "configure"].includes(name)));
 		assert.deepEqual(parentTicks.sort(), ["build", "configure", "play"]);
+	});
+});
+
+describe("a lab's speech service", () => {
+	/** The lab's speech service as `who` holds it. */
+	const held = async (at: WorkspaceId, who: PiRoamPrincipal) => {
+		const thing = await t.host.root(
+			async (ctx) => (await (await ctx.get(LabStore, {})).speeches.inWorkspace.page({ workspace: at }, 1, ctx)).items[0]!.speech,
+			context,
+		);
+		return { client: await t.client(who, context), thing };
+	};
+
+	it("holds the token the make form staged, in Secrets, never in its row", async () => {
+		const { client, thing } = await held(lab, parent);
+		const tokenSet = await client.root(async (ctx) => {
+			const ref = await ctx.get(SpeechKind.contract, { workspace: lab, thing: thing as never });
+			const watched = await ref.tokenSet!.watch(ctx);
+			await watched.stop();
+			return watched.value;
+		}, context);
+		assert.equal(tokenSet, true);
+		const row = await t.host.root(
+			async (ctx) => (await (await ctx.get(LabStore, {})).speeches.one.page({ speech: thing }, 1, ctx)).items[0]!,
+			context,
+		);
+		assert.notEqual(row.token, "sts-test-token", "the row holds the secret's handle");
+	});
+
+	it("is made without a token when none is given; its maker sets one, the child may not", async () => {
+		const other = await t.host.root(
+			async (ctx) =>
+				(
+					await makeWorkspace(await ctx.get(Things, {}), Lab, {
+						workspace: (await (await ctx.get(Things, {})).pi({}, ctx)) as WorkspaceId,
+						name: "Mia's lab",
+						input: { child: "Mia" },
+						by: by(parent),
+					}, ctx)
+				).workspace,
+			context,
+		);
+		const { client, thing } = await held(other, parent);
+		const state = () =>
+			client.root(async (ctx) => {
+				const ref = await ctx.get(SpeechKind.contract, { workspace: other, thing: thing as never });
+				const url = await ref.url!.watch(ctx);
+				const tokenSet = await ref.tokenSet!.watch(ctx);
+				await Promise.all([url.stop(), tokenSet.stop()]);
+				return { url: url.value, tokenSet: tokenSet.value };
+			}, context);
+		assert.deepEqual(await state(), { url: DEFAULT_SPEECH_URL, tokenSet: false });
+		await client.root(async (ctx) => {
+			const ref = await ctx.get(SpeechKind.contract, { workspace: other, thing: thing as never });
+			await ref.setToken!({ token: "later" }, ctx);
+		}, context);
+		assert.deepEqual(await state(), { url: DEFAULT_SPEECH_URL, tokenSet: true });
+		const kid = await person(t, { name: "Mia", in: [other], role: "participant" }, context);
+		const kidTicks = await (await t.client(kid, context)).root(
+			async (ctx) => [...(await ctx.get(SpeechKind.contract, { workspace: other, thing: thing as never })).granted],
+			context,
+		);
+		assert.ok(!kidTicks.includes("manage"), "the child doesn't manage it");
 	});
 });
 

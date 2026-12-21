@@ -1,7 +1,7 @@
 // A voice's sample on the server: `GET <SAMPLE_PATH>/<workspace>/<robot|speech>/<thing>?engine&voice&speed&language`
 // answers a short sentence in that voice as audio/wav, synthesized by the speech service (`POST /speak`, its token from
 // Secrets, never on the page) for a reader who configures the robot (Configure: a parent) or manages the speech
-// service (Manage: the owner); the child, who has neither, gets 403. Samples are kept in memory per service, voice,
+// service (Manage: an Admin of the lab); the child, who has neither, gets 403. Samples are kept in memory per service, voice,
 // speed and text (at most `KEPT` of them, the least recently played going first), so a voice tried again costs nothing.
 
 import { type Ctx, checkValue, contribute, WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";

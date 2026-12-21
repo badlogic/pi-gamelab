@@ -134,6 +134,9 @@ const RESUME_WAIT_MS = 1500;
 const HEARD_MS = 5000;
 const ERROR_MS = 8000;
 const LOG_FLUSH_MS = 2000;
+/** The bridge's close code when the lab's speech service has no token (`voice.ts`), and how often it is asked again. */
+const UNSET_CODE = 1013;
+const UNSET_RETRY_MS = 10_000;
 /** Events kept while the server cannot be reached; older ones are dropped (and counted). */
 const LOG_BUFFER = 500;
 /** How many answer keys `#skip` and `#silenced` keep: older answers are below the baseline or done anyway. */
@@ -609,7 +612,7 @@ export class VoiceEngine {
 		this.#log("audio blocked");
 		this.#cancelSpeech("audio blocked");
 		this.audioBlocked = true;
-		this.#report("Audio is blocked: tap the robot", true);
+		this.#report("Audio is blocked: tap anywhere", true);
 	}
 
 	#connect(): void {
@@ -660,9 +663,13 @@ export class VoiceEngine {
 			this.#talking.clear();
 			// What the room was saying ends with it (a new socket gets the current utterance in its welcome).
 			this.#cancelSpeech("room disconnected", false, false);
+			// The bridge refusing for want of a speech service (1013, `voice.ts`) says so, and is asked again less often:
+			// it lasts until someone sets the token.
+			const unset = event.code === UNSET_CODE;
 			const code = event.code && event.code !== 1000 && event.code !== 1005 ? ` (${event.code})` : "";
-			this.#report(`Speech service disconnected${code}; reconnecting`, true);
-			this.#reconnect = setTimeout(() => this.#running && this.#connect(), 2000);
+			const why = event.reason === "" ? "" : `: ${event.reason}`;
+			this.#report(unset ? event.reason : `Speech service disconnected${code}${why}; reconnecting`, true);
+			this.#reconnect = setTimeout(() => this.#running && this.#connect(), unset ? UNSET_RETRY_MS : 2000);
 		};
 	}
 

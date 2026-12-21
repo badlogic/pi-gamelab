@@ -1,4 +1,4 @@
-// The speech service as the lab reaches it on the server: the nearest one at or above a lab (Pi's, usually), its token
+// The speech service as the lab reaches it on the server: the nearest one at or above a lab (its own), its token
 // lent to one call from Secrets and cleared after, and its voices (`GET /voices`).
 
 import { type Ctx, idOf, ThingsList, type WorkspaceId } from "@earendil-works/pi-roam/v1";
@@ -9,7 +9,10 @@ import { LabStore } from "./store.ts";
 /** A speech service as the lab reaches it: its thing, address and token handle. */
 export type SpeechRow = { readonly speech: string; readonly url: string; readonly token: string };
 
-/** The nearest speech service at or above `workspace` (Pi's, usually), read as the server; none without one. */
+/**
+ * The nearest speech service at or above `workspace` (the lab's own, made with it), read as the server; none without
+ * one or while its token isn't set.
+ */
 export async function speechAt(workspace: WorkspaceId, ctx: Ctx): Promise<SpeechRow | undefined> {
 	const things = await ctx.get(ThingsList, { workspace, kind: SpeechKind.name, from: "" });
 	// The list is sent only while followed: one look, then let go.

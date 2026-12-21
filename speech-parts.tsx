@@ -1,17 +1,15 @@
-// The Speech service's page parts: its make form (the address, prefilled with p2's speech service, and the token,
-// masked: staged on the server as the owner types, so the make's input carries only its handle) and its Settings part
-// (the address with Save, the token set or not with a field for a new one, and whether the service answers with its
-// voices). Only an owner makes or changes one (Manage, Admin of Pi).
+// The Speech service's page parts: its rows in the lab's make form (the address, prefilled with p2's speech service, and
+// the token, masked: staged on the server as the person types, so the make's input carries only its handle) and its
+// Settings part (the address, the token set or not with a field for a new one, and whether the service answers with
+// its voices). Admins of the lab change it (Manage).
 
 import {
 	InputRow,
-	type MakeProps,
 	RowList,
 	SheetFrame,
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
-	useMakeState,
 	useMessages,
 	useSheet,
 	ValueRow,
@@ -24,35 +22,48 @@ import { messages } from "./plugin.ts";
 import type { SpeechManage } from "./robot-held.ts";
 
 /** An address the service is reached at. */
-const ADDRESS = /^https?:\/\/[^\s/]+(\/\S*)?$/;
+export const ADDRESS = /^https?:\/\/[^\s/]+(\/\S*)?$/;
 
 /** An address as stored: trimmed, no trailing slash. */
 const normalizeAddress = (text: string) => text.trim().replace(/\/+$/, "");
 
-/** The make form: address and token, ready once the token is staged; a refused staging is its line until the next edit. */
-export function SpeechMake({ onState }: MakeProps<{ url: string; attempt: string }>) {
+/** What the lab's make form asks of its speech service: the address, and the token (none: set later in Settings). */
+export type SpeechEntry = { readonly url: string; readonly token: string };
+
+/** The first entry: p2's speech service, no token. */
+export const SPEECH_ENTRY: SpeechEntry = { url: DEFAULT_SPEECH_URL, token: "" };
+
+/**
+ * The speech service's part of the lab's make input for `entry`: its address and the staged token's handle (none
+ * without a token), or why it isn't ready yet (`missing` with its line, `waiting` while the token is staged).
+ */
+export type SpeechMakeState =
+	| { readonly kind: "ready"; readonly input: { readonly speechUrl: string; readonly speechAttempt?: string } }
+	| { readonly kind: "missing"; readonly line: string }
+	| { readonly kind: "waiting" };
+
+/** The speech service's part of the make input for `entry`, the token staged once it stops changing. */
+export function useSpeechMake(entry: SpeechEntry): SpeechMakeState {
 	const { t } = useMessages(messages);
-	const [url, setUrl] = useState(DEFAULT_SPEECH_URL);
-	const [token, setToken] = useState("");
-	const staging = useStaged(token);
-	useMakeState(
-		onState,
-		() =>
-			!ADDRESS.test(url.trim())
-				? { kind: "missing", line: t("address") }
-				: token === ""
-					? { kind: "missing", line: t("token") }
-					: staging.kind === "failed"
-						? { kind: "missing", line: staging.error }
-						: staging.kind === "waiting"
-							? { kind: "waiting" }
-							: { kind: "ready", input: { url: url.trim(), attempt: staging.attempt } },
-		[url, token, staging, t],
-	);
+	const staging = useStaged(entry.token);
+	// One object per entry and staging: the form's state follows it by identity.
+	return useMemo((): SpeechMakeState => {
+		if (!ADDRESS.test(entry.url.trim())) return { kind: "missing", line: t("address") };
+		const speechUrl = normalizeAddress(entry.url);
+		if (entry.token === "") return { kind: "ready", input: { speechUrl } };
+		if (staging.kind === "failed") return { kind: "missing", line: staging.error };
+		if (staging.kind === "waiting") return { kind: "waiting" };
+		return { kind: "ready", input: { speechUrl, speechAttempt: staging.attempt } };
+	}, [entry, staging, t]);
+}
+
+/** The make form's speech rows: the address and the token (masked; empty: set later in the lab's Settings). */
+export function SpeechMakeRows({ entry, onChange }: { readonly entry: SpeechEntry; readonly onChange: (entry: SpeechEntry) => void }) {
+	const { t } = useMessages(messages);
 	return (
 		<RowList data={{ "data-speech-make": "" }}>
-			<InputRow label={t("address")} onChange={setUrl} value={url} />
-			<InputRow label={t("token")} onChange={setToken} secret value={token} />
+			<InputRow label={t("address")} onChange={(url) => onChange({ ...entry, url })} value={entry.url} />
+			<InputRow label={t("tokenOptional")} onChange={(token) => onChange({ ...entry, token })} secret value={entry.token} />
 		</RowList>
 	);
 }
@@ -71,7 +82,7 @@ const WAITING: Staging = { kind: "waiting" };
  * earlier token asks again): an answer to an earlier request, also one for the same text, never shows.
  */
 function useStaged(token: string): Staging {
-	const attempts = useAttempts(true);
+	const attempts = useAttempts();
 	const request = useMemo(
 		() => (attempts === undefined || token === "" ? undefined : { attempts, token }),
 		[attempts, token],
@@ -103,9 +114,9 @@ function useStaged(token: string): Staging {
 	return request !== undefined && staged?.request === request ? staged.staging : WAITING;
 }
 
-/** The owner's token staging, held while `wanted`: its `stage` once ready. */
-function useAttempts(wanted: boolean) {
-	const hold = useHeld(SpeechAttempts, wanted ? NO_PARAMS : undefined, NO_READ);
+/** The token staging (a person's): its `stage` once ready. */
+function useAttempts() {
+	const hold = useHeld(SpeechAttempts, NO_PARAMS, NO_READ);
 	return hold.kind === "ready" ? hold.held.plain : undefined;
 }
 
@@ -129,10 +140,6 @@ export function SpeechSettings({
 	const sheet = useSheet();
 	const manage = readOnly ? undefined : held.can.manage;
 	const { url, tokenSet } = held.data;
-	const attempts = useAttempts(manage !== undefined);
-	// A new token's first step, staging it on the staging object: its own action on that object, so a save out keeps it
-	// held as the row's keeps the speech service.
-	const staging = useAction(attempts);
 	const voices = useVoices(manage, url, tokenSet);
 	const count = voices === undefined || voices === null ? voices : voices.engines.reduce((sum, engine) => sum + engine.voices.length, 0);
 	return (
@@ -148,17 +155,12 @@ export function SpeechSettings({
 				value={url}
 			/>
 			<ValueRow data={{ "data-speech-token": String(tokenSet) }} label={t("token")} value={tokenSet ? t("tokenSet") : t("tokenNotSet")} />
-			{manage === undefined || attempts === undefined ? null : (
+			{manage === undefined ? null : (
 				<AutosaveRow
 					of={manage}
 					data={{ "data-speech-new-token": "" }}
 					label={t("tokenNew")}
-					save={async (token, ctx) => {
-						const staged = await staging.overlap((stageCtx) => attempts.stage({ token }, stageCtx));
-						// Refused: the save is too, with the staging's words.
-						if (staged.kind === "failed") throw new Error(staged.error);
-						await manage.setToken({ attempt: staged.value.attempt }, ctx);
-					}}
+					save={(token, ctx) => manage.setToken({ token }, ctx)}
 					secret
 					value=""
 				/>

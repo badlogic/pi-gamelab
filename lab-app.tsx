@@ -2,7 +2,7 @@
 // the robot (Editor at the lab: the parent) gets the parent view (`parent-view.tsx`) with pi's chrome around it; anyone
 // else (the child, a Participant) the robot alone, the whole page, no chrome (`chrome: "app"`, `useChrome`). Without a
 // lab (the app named at home) it lists the labs in Pi (`lab-list.tsx`). A target the lab's Settings open (the Robot
-// rules, Pi's Speech service) shows in the app under a way back to the lab; it names itself (a Settings face in its own
+// rules, the Speech service) shows in the app under a way back to the lab; it names itself (a Settings face in its own
 // head, with its way up and its name renamed in place), as the window's title bar names no screen. An app draws the
 // main area to its edges: each screen insets what it draws (Elanor's `Container`), but the child's, which fills it.
 
@@ -97,7 +97,7 @@ function Robot({
 }
 
 /**
- * Another target the lab's app is addressed at (a thing the lab's Settings opened: Pi's Speech service, the Robot
+ * Another target the lab's app is addressed at (a thing the lab's Settings opened: the Speech service, the Robot
  * rules): its own view by the view order, hosted, else its Settings face, under a way back to the lab. The screen
  * names itself: the face in its own head (its kind's icon, its name renamed in place, its Rename row) with its way up,
  * "‹ <place> Settings"; a view as it draws itself.
@@ -148,7 +148,7 @@ function Focused({
 }
 
 /**
- * `target` where it lives: a thing coming down to the lab (Pi's Speech service) is shown as seen from its own place,
+ * `target` where it lives: a thing coming down to the lab (one from Pi) is shown as seen from its own place,
  * so its Settings are editable there for a reader who may (from the lab they are read only); anything else as asked.
  */
 function usePlaced(target: Target, lab: WorkspaceId): Target {

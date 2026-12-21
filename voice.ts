@@ -53,7 +53,8 @@ async function bridge(socket: import("ws").WebSocket, request: HttpRequest, ctx:
 	}
 	const speech = await speechAt(workspace as WorkspaceId, ctx);
 	if (speech === undefined) {
-		socket.close(1013, "No speech service");
+		// The page says the reason as it is (`voice/engine.ts`, `UNSET_CODE`).
+		socket.close(1013, "The speech service has no token yet: set it in the lab's Robot tab");
 		return;
 	}
 	const name = await personName(ctx, principal.person);

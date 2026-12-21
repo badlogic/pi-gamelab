@@ -1,5 +1,6 @@
 // The parent's Robot tab: the robot's own Settings part (its name, the child, age, language, voice, sources), the
-// rules living in the lab (each instructions thing's Settings part, its text opening its editor), then the people: who
+// lab's speech service's (its address and token), the rules living in the lab (each instructions thing's Settings
+// part, its text opening its editor), then the people: who
 // has a role here (Share, in its sheet), an invite link for the child, and the lab's whole Settings face. Every part is
 // the kind's own, embedded with `ThingPart`.
 
@@ -20,7 +21,7 @@ import {
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import type { RobotId } from "./contract.ts";
+import { type RobotId, SpeechKind } from "./contract.ts";
 import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
 
@@ -29,13 +30,21 @@ export function RobotPanel({ lab, robot, child }: { readonly lab: WorkspaceId; r
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const rules = useThings(lab, { kind: InstructionsKind });
+	const speeches = useThings(lab, { kind: SpeechKind });
 	const [open, setOpen] = useState<"share" | "invite" | undefined>(undefined);
 	// The rules living in the lab, by name: those from above are Pi's, not the robot's.
 	const here = rules.kind === "ready" ? rules.rows.filter((row) => row.from === null && row.letIn) : [];
+	const speech = speeches.kind === "ready" ? speeches.rows.find((row) => row.from === null && row.letIn) : undefined;
 	return (
 		<div className={styles.robot} data-robot-panel="">
 			<RowHeading>{t("robotTab")}</RowHeading>
 			<ThingPart part="Settings" thing={robot} workspace={lab} />
+			{speech === undefined ? null : (
+				<>
+					<RowHeading>{t("speech")}</RowHeading>
+					<ThingPart part="Settings" thing={speech.thing} workspace={lab} />
+				</>
+			)}
 			{here.map((row) => (
 				<Rules key={row.thing} name={row.name} thing={row.thing} workspace={lab} />
 			))}

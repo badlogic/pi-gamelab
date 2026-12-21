@@ -1,15 +1,19 @@
 // The game lab on the server: its store; the lab workspace kind (opening with the lab's app, made with its Robot, its
-// Robot rules and its coding tools switched off; its robot session made right after); the Robot kind (settings,
-// games, the game on the child's screen, single-use addresses of a game's page and of the voice room); the Speech
-// service kind (its token in Secrets, staged by `SpeechAttempts` so no make input holds it); the game route (a game's
+// Robot rules, its coding tools switched off and its Speech service; its robot session made right after); the Robot
+// kind (settings, games, the game on the child's screen, single-use addresses of a game's page and of the voice room);
+// the Speech service kind (its token in Secrets; the make form's staged by `SpeechAttempts`, so no make input holds
+// it); the game route (a game's
 // page in an opaque-origin sandbox: libraries from the lab's allowed hosts, nothing sent anywhere); the voice room
 // (`voice.ts`); and the page's CSP allowing same-origin frames.
 
 import {
+	allow,
+	constant,
 	type Ctx,
 	contribute,
 	checkValue,
 	defineFacet,
+	deny,
 	epochNow,
 	forbidden,
 	idOf,
@@ -17,6 +21,7 @@ import {
 	type KindName,
 	type PiRoamPrincipal,
 	type Reference,
+	type ThingId,
 	SessionId,
 	ThingsList,
 	Workspace,
@@ -27,7 +32,6 @@ import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
-	admitOwner,
 	Http,
 	type HttpRequest,
 	type HttpResponse,
@@ -40,6 +44,7 @@ import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
 	DEFAULT_SOURCES,
+	DEFAULT_SPEECH_URL,
 	GAME_MESSAGE,
 	GAME_PATH,
 	GameId,
@@ -66,7 +71,7 @@ const GAMES_PAGE = 50;
 /** How long a staged token waits for its make or `setToken`. */
 const STAGED_MS = 10 * 60_000;
 
-/** A token the owner staged, for them alone, until it is taken or expires. */
+/** A token a person staged, for them alone, until it is taken or expires. */
 type Staged = { readonly person: string; readonly token: string; readonly expiresAt: number };
 
 /** The robot's rules a new lab starts with: the parent's to edit (the prompt plugin's instructions, "Robot rules"). */
@@ -94,13 +99,13 @@ export default defineFacet((host) => {
 				const now = Date.now();
 				for (const [key, value] of staged) if (value.expiresAt < now) staged.delete(key);
 				const attempt = crypto.randomUUID();
-				// Admitted by `admitOwner`: the caller is a person.
+				// Admitted for people only (below).
 				const { person } = principal as Extract<PiRoamPrincipal, { kind: "person" }>;
 				staged.set(attempt, { person, token, expiresAt: now + STAGED_MS });
 				return { attempt };
 			},
 		}),
-		{ admit: admitOwner },
+		{ admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : NOT_PERSON) },
 	);
 
 	workspaceServer(host, Lab, {
@@ -111,10 +116,23 @@ export default defineFacet((host) => {
 					kind: RobotKind,
 					name: "Robot",
 					input: {
+						robot: input.robot ?? "Robo",
 						child: input.child,
 						age: input.age ?? 0,
 						language: input.language ?? "de",
+						voice: input.voice ?? null,
+						sources: input.sources ?? [...DEFAULT_SOURCES],
 						model: input.model ?? null,
+					},
+					fixed: true,
+				},
+				// The robot's voice: the lab's own service, its token from the make form or set later in its Settings.
+				{
+					kind: SpeechKind,
+					name: "Speech service",
+					input: {
+						url: input.speechUrl ?? DEFAULT_SPEECH_URL,
+						...(input.speechAttempt === undefined ? {} : { attempt: input.speechAttempt }),
 					},
 					fixed: true,
 				},
@@ -270,12 +288,12 @@ export default defineFacet((host) => {
 					robot: thing,
 					workspace,
 					settings: {
-						robot: "Robo",
+						robot: input.robot,
 						child: input.child,
 						age: input.age,
 						language: input.language,
-						voice: null,
-						sources: [...DEFAULT_SOURCES],
+						voice: input.voice,
+						sources: input.sources,
 					},
 					startModel: input.model,
 				},
@@ -299,8 +317,8 @@ export default defineFacet((host) => {
 					await store.setSpeech({ speech: thing, url: url.replace(/\/+$/, ""), token: null }, ctx);
 					return null;
 				},
-				setToken: async ({ attempt }, ctx) => {
-					const value = new TextEncoder().encode(take(attempt, personOf(ctx)));
+				setToken: async ({ token }, ctx) => {
+					const value = new TextEncoder().encode(token);
 					try {
 						const found = (await store.speeches.one.page({ speech: thing }, 1, ctx)).items[0];
 						if (found === undefined) throw invalid("args", `gamelab: no speech service ${thing}`);
@@ -318,16 +336,11 @@ export default defineFacet((host) => {
 			};
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
-			const value = new TextEncoder().encode(take(input.attempt, by.kind === "person" ? by.person : undefined));
-			try {
-				const token = await (await ctx.get(Secrets, {})).put({ thing, value }, ctx);
-				await (await ctx.get(LabStore, {})).putSpeech(
-					{ speech: thing, workspace, url: input.url.replace(/\/+$/, ""), token },
-					ctx,
-				);
-			} finally {
-				value.fill(0);
-			}
+			const token =
+				input.attempt === undefined
+					? ""
+					: await putStaged(thing, take(input.attempt, by.kind === "person" ? by.person : undefined), ctx);
+			await (await ctx.get(LabStore, {})).putSpeech({ speech: thing, workspace, url: input.url.replace(/\/+$/, ""), token }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(LabStore, {})).clearSpeech({ speech: thing }, ctx);
@@ -346,6 +359,19 @@ export default defineFacet((host) => {
 	serveVoice(host);
 	serveSamples(host);
 });
+
+/** The staging's refusal of anyone but a person. */
+const NOT_PERSON = deny("gamelab: only a person stages a token");
+
+/** `token` put in Secrets for speech service `thing`: its handle. */
+async function putStaged(thing: ThingId, token: string, ctx: Ctx): Promise<string> {
+	const value = new TextEncoder().encode(token);
+	try {
+		return await (await ctx.get(Secrets, {})).put({ thing, value }, ctx);
+	} finally {
+		value.fill(0);
+	}
+}
 
 /** The prompt plugin's AGENTS.md files kind (an override kind; not among `/v1`'s names). */
 const AGENTS_FILES = "pi.prompt.agents-files" as KindName;
@@ -378,12 +404,6 @@ const FALLBACK_SETTINGS: LabSettings = {
 /** The fields of `changes` given (an absent one keeps the setting). */
 function defined<T extends object>(changes: T): Partial<T> {
 	return Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<T>;
-}
-
-/** The calling person's id, none for anyone else. */
-function personOf(ctx: Ctx): string | undefined {
-	const principal = ctx.principal as PiRoamPrincipal | undefined;
-	return principal?.kind === "person" ? principal.person : undefined;
 }
 
 /** A single-use address of `path` for the calling sign-in. */

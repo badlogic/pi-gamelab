@@ -1,9 +1,9 @@
-// The child's screen: the robot's face (pibot's), what the child said last, the games as big buttons; a game shown
-// (`showing`: the robot's agent opened it, or the child tapped it) fills the screen with a round robot button back.
-// The voice (p2's voice pipeline, `voice/engine.ts`) starts at the first tap on the face (the browser lets the
-// microphone and the audio start only from a tap): what the child says goes to the robot's session as their message,
-// the robot's answers are spoken in the lab's voice, and talking over the robot stops it. A parent looking "as the
-// child" gets a button back to the parent view.
+// The child's screen: the robot (a round face with two glowing eyes, following the voice's state), what the child said
+// last, the games as big buttons; a game shown (`showing`: the robot's agent opened it, or the child tapped it) fills
+// the screen with the same robot, small, as the button back. The voice (p2's voice pipeline, `voice/engine.ts`) starts
+// with the screen; where the browser holds the audio back until a gesture, the child's first touch anywhere lets it
+// play. What the child says goes to the robot's session as their message, the robot's answers are spoken in the lab's
+// voice, and talking over the robot stops it. A parent looking "as the child" gets a button back to the parent view.
 
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import { type Context, reportError, type SessionId } from "@earendil-works/pi-roam/v1";
@@ -34,7 +34,6 @@ import type { GameId, GameRow, LabSettings } from "./contract.ts";
 import { GameFrame } from "./game-frame.tsx";
 import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
-import { ROBOT_FACE, type RobotFaceState, type RobotFaceWebglElement } from "./robot-face.ts";
 import type { Play, RobotHeld } from "./robot-held.ts";
 import { type VoiceChat, VoiceEngine, type VoicePhase } from "./voice/engine.ts";
 
@@ -104,6 +103,7 @@ function KidScreen({
 			)}
 			{said}
 			<Voice
+				back={showing === null ? undefined : { onBack: () => show(null), updated }}
 				main={session === null || conversation === undefined ? undefined : { session, conversation }}
 				play={play}
 				settings={settings}
@@ -115,19 +115,6 @@ function KidScreen({
 			</div>
 			{showing === null ? null : (
 				<div className={styles.player} data-player={showing}>
-					<button
-						aria-label={kidWord(settings.language, "back")}
-						className={styles.back}
-						data-close-game=""
-						data-updated={updated ? "" : undefined}
-						onClick={() => show(null)}
-						type="button"
-					>
-						<span className={styles.eyes}>
-							<span />
-							<span />
-						</span>
-					</button>
 					<GameFrame game={showing} player={play} revision={shown?.updatedAt} title={shown?.title ?? ""} />
 				</div>
 			)}
@@ -135,23 +122,28 @@ function KidScreen({
 	);
 }
 
-/** The voice: the robot's face, what was said last and the voice's state, redrawn at each of the voice's updates. */
+/**
+ * The voice: the robot's face, what was said last and the voice's state, and over a game shown (`back`) the small robot
+ * button back to the face, showing the voice's state as the face does; redrawn at each of the voice's updates.
+ */
 function Voice({
 	play,
 	main,
 	settings,
+	back,
 }: {
 	readonly play: Play;
 	readonly main: { readonly session: SessionId; readonly conversation: ConversationKey } | undefined;
 	readonly settings: LabSettings;
+	/** A game shown: the button back to the robot, glowing once when the robot just changed the game (`updated`). */
+	readonly back?: { readonly onBack: () => void; readonly updated: boolean };
 }) {
 	const voice = useVoice(play, main, settings);
 	const { engine } = voice;
-	// One reader per engine: the face's amplitude loop runs on while the voice redraws.
-	const level = useCallback(() => engine.level, [engine]);
+	const state = faceState(voice.phase);
 	return (
 		<>
-			<RobotFace level={level} onTap={voice.tap} state={faceState(voice.phase)} />
+			<Avatar className={styles.face} data={{ "data-face": state }} label={settings.robot} onTap={voice.tap} state={state} />
 			<div className={styles.said} data-said="">
 				{engine.saying ?? engine.heard ?? ""}
 			</div>
@@ -159,6 +151,15 @@ function Voice({
 				{kidWord(settings.language, voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
 			</div>
 			{engine.error === undefined ? null : <div className={styles.error}>{engine.error}</div>}
+			{back === undefined ? null : (
+				<Avatar
+					className={styles.back}
+					data={{ "data-close-game": "", "data-updated": back.updated ? "" : undefined }}
+					label={kidWord(settings.language, "back")}
+					onTap={back.onBack}
+					state={state}
+				/>
+			)}
 		</>
 	);
 }
@@ -227,8 +228,11 @@ function kidWord(language: string | undefined, word: KidWord): string {
 	return (KID_WORDS[language ?? "en"] ?? KID_WORDS.en!)[word];
 }
 
-/** The face's state for a voice phase (pibot's states: the face's colours). */
-function faceState(phase: VoicePhase): RobotFaceState {
+/** What the robot shows: the voice's phases as its colours and motions (`.avatar`). */
+type AvatarState = "inactive" | "listening" | "hearing" | "thinking" | "speaking" | "tool" | "error";
+
+/** The robot's state for a voice phase. */
+function faceState(phase: VoicePhase): AvatarState {
 	switch (phase) {
 		case "listening":
 		case "talking":
@@ -271,52 +275,28 @@ function phaseText(phase: Exclude<VoicePhase, "off">): Exclude<KidWord, "tapToWa
 	}
 }
 
-/** The robot's face element, its state set, its amplitude read from `level` every frame while it speaks. */
-function RobotFace({ state, level, onTap }: { readonly state: RobotFaceState; readonly level: () => number; readonly onTap: () => void }) {
-	const host = useRef<HTMLDivElement>(null);
-	const face = useRef<RobotFaceWebglElement | undefined>(undefined);
-	useEffect(() => {
-		// Without WebGL (some old devices, headless browsers) the face is two plain eyes (`.flatFace`).
-		if (!webgl()) return;
-		const element = document.createElement(ROBOT_FACE) as RobotFaceWebglElement;
-		element.style.inlineSize = "100%";
-		element.style.blockSize = "100%";
-		element.style.display = "block";
-		host.current?.append(element);
-		face.current = element;
-		return () => {
-			element.remove();
-			face.current = undefined;
-		};
-	}, []);
-	useEffect(() => {
-		if (face.current !== undefined) face.current.state = state;
-	}, [state]);
-	useEffect(() => {
-		if (state !== "speaking") return;
-		let frame = requestAnimationFrame(function tick() {
-			if (face.current !== undefined) face.current.amplitude = Math.min(1, level() * 4);
-			frame = requestAnimationFrame(tick);
-		});
-		return () => cancelAnimationFrame(frame);
-	}, [state, level]);
+/** The robot (`.avatar`, its size the caller's class's): its two eyes, following the voice's state. */
+function Avatar({
+	state,
+	className,
+	label,
+	onTap,
+	data,
+}: {
+	readonly state: AvatarState;
+	readonly className: string;
+	readonly label: string;
+	readonly onTap: () => void;
+	readonly data?: Readonly<Record<`data-${string}`, string | undefined>>;
+}) {
 	return (
-		<div className={styles.face} data-face={state} onClick={onTap} ref={host}>
-			{webgl() ? null : (
-				<div className={styles.flatFace} data-flat-face={state}>
-					<span />
-					<span />
-				</div>
-			)}
-		</div>
+		<button aria-label={label} className={`${styles.avatar} ${className}`} data-state={state} onClick={onTap} type="button" {...data}>
+			<span className={styles.eyes}>
+				<span />
+				<span />
+			</span>
+		</button>
 	);
-}
-
-/** Whether the page can draw WebGL (asked once). */
-let canWebgl: boolean | undefined;
-function webgl(): boolean {
-	canWebgl ??= document.createElement("canvas").getContext("webgl") !== null;
-	return canWebgl;
 }
 
 /** The voice: the engine of this robot's room, following its session's main conversation. */
@@ -356,7 +336,21 @@ function useVoice(
 			),
 		[play],
 	);
-	useEffect(() => () => engine.stop(), [engine]);
+	// The voice starts with the child's screen: no tap to wake it. Where the browser holds the audio back until a gesture
+	// (its autoplay rule), the engine says so and the child's first touch anywhere lets it play.
+	useEffect(() => {
+		// Started a turn later: a mount taken back at once (StrictMode's replay) never starts a second microphone.
+		const starting = setTimeout(() => void engine.start());
+		const touched = () => {
+			if (engine.audioBlocked) engine.unblock();
+		};
+		addEventListener("pointerdown", touched);
+		return () => {
+			clearTimeout(starting);
+			removeEventListener("pointerdown", touched);
+			engine.stop();
+		};
+	}, [engine]);
 	useEffect(() => engine.rebind(), [engine, feed]);
 	useEffect(() => engine.voiceChanged(), [engine, settings.voice, settings.language]);
 	return {
