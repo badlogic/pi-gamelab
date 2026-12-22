@@ -20,6 +20,7 @@ import {
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { Button } from "@earendil-works/elanor-react";
 import {
+	type CSSProperties,
 	memo,
 	type ReactNode,
 	useCallback,
@@ -35,6 +36,7 @@ import { GameFrame } from "./game-frame.tsx";
 import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
 import type { Play, RobotHeld } from "./robot-held.ts";
+import { type RobotLook, robotLook } from "./robot-look.ts";
 import { type VoiceChat, VoiceEngine, type VoicePhase } from "./voice/engine.ts";
 
 
@@ -141,9 +143,10 @@ function Voice({
 	const voice = useVoice(play, main, settings);
 	const { engine } = voice;
 	const state = faceState(voice.phase);
+	const look = useMemo(() => robotLook(main?.session ?? settings.robot ?? ""), [main?.session, settings.robot]);
 	return (
 		<>
-			<Avatar className={styles.face} data={{ "data-face": state }} label={settings.robot} onTap={voice.tap} state={state} />
+			<Avatar className={styles.face} data={{ "data-face": state }} label={settings.robot} look={look} onTap={voice.tap} state={state} />
 			<div className={styles.said} data-said="">
 				{engine.saying ?? engine.heard ?? ""}
 			</div>
@@ -156,6 +159,7 @@ function Voice({
 					className={styles.back}
 					data={{ "data-close-game": "", "data-updated": back.updated ? "" : undefined }}
 					label={kidWord(settings.language, "back")}
+					look={look}
 					onTap={back.onBack}
 					state={state}
 				/>
@@ -278,19 +282,30 @@ function phaseText(phase: Exclude<VoicePhase, "off">): Exclude<KidWord, "tapToWa
 /** The robot (`.avatar`, its size the caller's class's): its two eyes, following the voice's state. */
 function Avatar({
 	state,
+	look,
 	className,
 	label,
 	onTap,
 	data,
 }: {
 	readonly state: AvatarState;
+	readonly look: RobotLook;
 	readonly className: string;
 	readonly label: string;
 	readonly onTap: () => void;
 	readonly data?: Readonly<Record<`data-${string}`, string | undefined>>;
 }) {
 	return (
-		<button aria-label={label} className={`${styles.avatar} ${className}`} data-state={state} onClick={onTap} type="button" {...data}>
+		<button
+			aria-label={label}
+			className={`${styles.avatar} ${className}`}
+			data-accent={look.accent}
+			data-state={state}
+			onClick={onTap}
+			style={look.style as CSSProperties}
+			type="button"
+			{...data}
+		>
 			<span className={styles.eyes}>
 				<span />
 				<span />

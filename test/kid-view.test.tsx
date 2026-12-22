@@ -105,6 +105,22 @@ describe("the child's screen", () => {
 		address.resolve({ url: "/room" });
 		assert.deepEqual(page.errors, []);
 	});
+
+	it("gives each robot a deterministic accent and subtle face proportions", async () => {
+		page = await opened();
+		standInAudio();
+		const voiceUrl: Play["voiceUrl"] = () => new Promise(() => {});
+		page.render(<Screen calls={{ voiceUrl }} />);
+		const face = await waitFor(() => {
+			const el = document.querySelector<HTMLElement>("[data-face]");
+			assert.ok(el);
+			return el;
+		});
+		assert.ok(face.getAttribute("data-accent"), "accent assigned");
+		assert.ok(face.style.getPropertyValue("--face-r"), "face radius assigned");
+		assert.ok(face.style.getPropertyValue("--eye-w"), "eye width assigned");
+		assert.deepEqual(page.errors, []);
+	});
 });
 
 /**
