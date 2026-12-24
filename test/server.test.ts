@@ -35,6 +35,7 @@ import {
 	SpeechAttempts,
 	SpeechKind,
 } from "../contract.ts";
+import { gameFrameHeaders } from "../server.ts";
 import { LabStore } from "../store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -282,6 +283,15 @@ describe("the game route", () => {
 		assert.match(csp, /form-action 'none'/);
 		// The relay comes first in the head: the game's errors reach the app.
 		assert.match(answer.body, /<head><script>\(\(\) => \{/);
+	});
+
+	it("lets the shell around the page frame a game too, and only the page where there is none", () => {
+		const framed = gameFrameHeaders([], "https://pi.example", "https://shell.example");
+		assert.match(framed["Content-Security-Policy"] ?? "", /frame-ancestors https:\/\/pi\.example https:\/\/shell\.example$/);
+		assert.equal(framed["X-Frame-Options"], undefined, "it names no origin, so it would refuse the shell");
+		const alone = gameFrameHeaders([], "https://pi.example", undefined);
+		assert.match(alone["Content-Security-Policy"] ?? "", /frame-ancestors https:\/\/pi\.example$/);
+		assert.equal(alone["X-Frame-Options"], "SAMEORIGIN");
 	});
 
 	it("shows the latest pick: one made while an earlier pick still checks its game wins", async () => {

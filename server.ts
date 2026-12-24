@@ -445,8 +445,7 @@ async function gamePage(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
 		kind: "html",
 		body: withRelay(page.html),
 		headers: {
-			"Content-Security-Policy": gameCsp(settings?.sources ?? [...DEFAULT_SOURCES], request.origin),
-			"X-Frame-Options": "SAMEORIGIN",
+			...gameFrameHeaders(settings?.sources ?? [...DEFAULT_SOURCES], request.origin, request.framer),
 			"Cache-Control": "no-store",
 		},
 	};
@@ -458,11 +457,28 @@ function holdRobot(ctx: Ctx, workspace: WorkspaceId, robot: RobotId) {
 }
 
 /**
- * The game's CSP: an opaque-origin sandbox; loads from `hosts` (https), inline code, data: and blob:; sends nothing;
- * framed only by the page of `origin`, named (a sandboxed document's own origin is opaque, so `'self'` would match no
- * frame and the browser would refuse it).
+ * What a game's answer says of its frame: its CSP, framed by the page of `origin` and by the request's framer (the
+ * Radius shell around the Pi's page: `frame-ancestors` is checked against every ancestor). With a framer,
+ * `frame-ancestors` alone speaks (`X-Frame-Options` names no origin); without one, `SAMEORIGIN` replaces Chord's
+ * default `DENY`, as the HTML widgets' frames do.
  */
-export function gameCsp(hosts: readonly string[], origin: string): string {
+export function gameFrameHeaders(
+	hosts: readonly string[],
+	origin: string,
+	framer: string | undefined,
+): Readonly<Record<string, string>> {
+	if (framer === undefined) {
+		return { "Content-Security-Policy": gameCsp(hosts, origin), "X-Frame-Options": "SAMEORIGIN" };
+	}
+	return { "Content-Security-Policy": gameCsp(hosts, `${origin} ${framer}`) };
+}
+
+/**
+ * The game's CSP: an opaque-origin sandbox; loads from `hosts` (https), inline code, data: and blob:; sends nothing;
+ * framed only by the origins of `ancestors`, the page's own named among them (a sandboxed document's own origin is
+ * opaque, so `'self'` would match no frame and the browser would refuse it).
+ */
+function gameCsp(hosts: readonly string[], ancestors: string): string {
 	const from = hosts.map((host) => `https://${host}`).join(" ");
 	const loads = (extra: string) => `'self' ${extra} ${from}`.replace(/\s+/g, " ").trim();
 	return [
@@ -477,7 +493,7 @@ export function gameCsp(hosts: readonly string[], origin: string): string {
 		"worker-src blob:",
 		"form-action 'none'",
 		"base-uri 'none'",
-		`frame-ancestors ${origin}`,
+		`frame-ancestors ${ancestors}`,
 	].join("; ");
 }
 

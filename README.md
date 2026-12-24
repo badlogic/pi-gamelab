@@ -52,7 +52,8 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
   - It may load scripts, styles, fonts, images and media from the lab's allowed hosts (default jsdelivr, unpkg,
     cdnjs), from inline code, `data:` and `blob:`.
   - `connect-src 'none'`: it sends nothing anywhere.
-  - `frame-ancestors` names the page's origin (`'self'` matches nothing for a sandboxed document).
+  - `frame-ancestors` names the page's origin (`'self'` matches nothing for a sandboxed document) and, when the page is
+    opened through Radius, the Radius shell around it (`request.framer`).
   - A relay script posts the game's errors to the app, which reports them to the robot for the agent's `errors` tool.
 - **Voice**: `WS /x/demo.gamelab/room/<lab>/<robot>` (single-use address) is bridged to the speech service's `/room`
   (room `p2-gamelab-<robot>`). The speaker is the person holding Play, and the socket closes when they lose it.
