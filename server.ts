@@ -59,6 +59,7 @@ import {
 	SpeechKind,
 	type Voices,
 } from "./contract.ts";
+import { GAMEPAD_KEYS } from "./gamepad.ts";
 import { gamelabPlugin } from "./plugin.ts";
 import { LabStore, serveStore } from "./store.ts";
 import { fetchVoices, speechAt } from "./speech.ts";
@@ -416,7 +417,7 @@ async function signedUrl(signIns: Reference<typeof SignIns>, ctx: Ctx, path: str
 
 /**
  * The game route's answer: the game's page for the person the request is signed in as (Play on the robot; a hidden
- * game only for one who configures), with its error relay first, under a CSP that sandboxes it to an opaque origin
+ * game only for one who configures), with its error relay and a controller's keys (`gamepad.ts`) first, under a CSP that sandboxes it to an opaque origin
  * (no cookies, storage or link of pi's), lets it load scripts, styles, fonts, images and sounds from the lab's allowed
  * hosts (and its own inline code, data: and blob:), and send nothing anywhere (`connect-src 'none'`, no forms, no
  * navigation of the page around it).
@@ -443,7 +444,7 @@ async function gamePage(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
 	const settings = (await store.robots.one.page({ robot: robot as RobotId }, 1, ctx)).items[0]?.settings;
 	return {
 		kind: "html",
-		body: withRelay(page.html),
+		body: withStart(page.html),
 		headers: {
 			...gameFrameHeaders(settings?.sources ?? [...DEFAULT_SOURCES], request.origin, request.framer),
 			"Cache-Control": "no-store",
@@ -513,11 +514,14 @@ const RELAY = `<script>(() => {
 	console.error = (...args) => { send(args.map(String).join(" ")); error(...args); };
 })();</script>`;
 
-/** `html` with the relay first: after `<head>` (or `<html>`), else before everything. */
-function withRelay(html: string): string {
+/** What each game's page starts with: the relay, then a controller's keys. */
+const START = RELAY + GAMEPAD_KEYS;
+
+/** `html` with `START` first: after `<head>` (or `<html>`), else before everything. */
+function withStart(html: string): string {
 	const head = /<head[^>]*>/i.exec(html) ?? /<html[^>]*>/i.exec(html);
-	if (head === null) return RELAY + html;
+	if (head === null) return START + html;
 	const at = head.index + head[0].length;
-	return html.slice(0, at) + RELAY + html.slice(at);
+	return html.slice(0, at) + START + html.slice(at);
 }
 

@@ -24,7 +24,10 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 - **The app** (`demo.gamelab.app`) shows different things depending on who reads it:
   - **Child** (Participant): the robot (a round face with two glowing eyes that follow the voice: listening, hearing,
     thinking, speaking), what he said, and his games as big buttons. The voice (p2's voice pipeline, `voice/`) starts
-    with the screen. A game shown fills the screen, with the same robot, small, as the button back.
+    with the screen. A game shown fills the screen, with the same robot, small, as the button back. A microphone
+    button (on the robot's screen and beside the robot over a game) turns the microphone off and on; each start of the
+    voice begins with it on. The screen goes to the browser's full screen with the press that opened it or the first
+    tap on it (an iPhone's browser has none: add Pi to its home screen).
     The app asks for no chrome (`frame: "app"`, `useChrome(false)`).
   - **Parent** (Editor): p4's chrome around the app (the window's title bar: the statuses and the account), one title
     row (the lab's name; the robot, the child and the language; View as child; the gear to the lab's Settings, whose
@@ -55,6 +58,8 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
   - `frame-ancestors` names the page's origin (`'self'` matches nothing for a sandboxed document) and, when the page is
     opened through Radius, the Radius shell around it (`request.framer`).
   - A relay script posts the game's errors to the app, which reports them to the robot for the agent's `errors` tool.
+  - A controller plays it (`gamepad.ts`): its stick and buttons press arrow keys, Space, E and Enter, unless the game
+    reads the controllers itself; the builder is told to make games that do, with a player for each controller.
 - **Voice**: `WS /x/demo.gamelab/room/<lab>/<robot>` (single-use address) is bridged to the speech service's `/room`
   (room `p2-gamelab-<robot>`). The speaker is the person holding Play, and the socket closes when they lose it.
 
@@ -67,6 +72,7 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 | `contract.ts` | the kinds, the app, the routes, the schemas |
 | `store.ts` | the tables: robots, games, speech services |
 | `server.ts` | the kinds' servers, the lab's making and its session, the game route, the CSP |
+| `gamepad.ts` | the script that turns a controller into keys in a game |
 | `speech.ts` | the lab's speech service, its token for one call, its voices |
 | `voice.ts` | the voice room's bridge |
 | `worker.ts` | the agents' tools (a lab's make, the robot's games and settings, the speech service) and the robot's prompt section |
@@ -79,6 +85,7 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 | `robot-panel.tsx` | the Robot tab: the robot's and the rules' Settings parts, the people |
 | `lab-list.tsx` | the app without a lab: the labs in Pi, New game lab |
 | `kid-view.tsx` | the child's screen, the face, the voice hook |
+| `fullscreen.ts` | the child's screen in the browser's full screen |
 | `game-frame.tsx` | a game in a sandboxed frame |
 | `robot-settings.tsx`, `speech-parts.tsx` | Settings parts, the speech service's rows in the make form |
 | `voice/` | p2's voice pipeline, ported (engine, barge-in, playback, interruption, transcripts, protocol) |

@@ -83,6 +83,9 @@ it("tells the agent it is the child's robot, in the lab's language, and which ho
 	assert.match(section, /devicePixelRatio/);
 	assert.match(section, /Touch first: big targets, nothing that needs hover/);
 	assert.match(section, /started on the first tap/);
+	// Two play together: the robot hands it on as such, and the builder gives each controller a player.
+	assert.match(section, /When Leo wants to play with someone/);
+	assert.match(section, /Each controller is one player, known by its pad\.index/);
 	// The robot stays ready to talk: it says what will happen and hands the work to a builder subagent, never waiting;
 	// a barge-in ends its turn, never the builder's work.
 	assert.match(section, /You never make or change a game yourself: a builder does, while you keep talking/);

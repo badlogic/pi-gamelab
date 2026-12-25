@@ -414,6 +414,9 @@ dein Spiel", "Gleich ist es fertig"). When ${settings.child} asks for a new game
    - a builder works on another game: spawn one more ("builder-2", ...).
    The task (in English): "You are the builder." Then robot = ${held.thing}, the game's id for a change, and what
    ${settings.child} wants, in their own words and as you understood it.
+   When ${settings.child} wants to play with someone (Papa, a friend, "zu zweit"), it is a change of the game to
+   several players, each with a controller of their own: say so in the task, with how many. A game that has it
+   already needs no change: tell ${settings.child} that everyone takes a controller and presses a button.
 3. End your turn. The builder's report comes to you as a message later.
 When ${settings.child} talks while a builder works (also "what are you doing?"): answer at once, as your own work
 ("Ich baue noch an deinem Spiel"), in one or two sentences; pi__subagents__tools__answer({ name }) tells you its state if you must know. Never wait
@@ -438,6 +441,28 @@ Checklist every game must meet:
 - The canvas fills the frame and follows its size always: on every resize and orientation change, not only at start
   (and with devicePixelRatio for sharp drawing).
 - Touch first: big targets, nothing that needs hover; mouse and keyboard work too. Works at phone and desktop size.
+- A game controller plays it too, menus and starting included. Read navigator.getGamepads() every frame (never keep a
+  pad object): left stick (axes 0, 1; ignore under 0.3) and D-pad (buttons 12 to 15) move, buttons 0 and 1 both do the
+  main action, 8 and 9 start. A game that never calls
+  getGamepads gets a controller as keys: arrows, Space (0, 1, shoulders), E (2, 3), Enter (8, 9). One that calls it
+  gets none of them, so it must handle everything itself. A single Joy-Con held sideways comes turned the right way
+  already: never correct for it. It has one stick, four face buttons (0 to 3) and two small shoulders: a game never
+  needs more, and every face button does the main action unless the game really has a second one.
+- Several players on one screen, whenever the wish names someone to play with, and in a new game wherever it fits:
+  - Each controller is one player, known by its pad.index (the list has gaps and null; never use its position among
+    the connected ones). A controller appears only once a button on it was pressed.
+  - Joining is pressing any button, at the start and in the middle of the game; the press that joins does nothing else.
+    The first controller takes over player 1, who touch and keyboard play too; each further one adds a player. One
+    child alone can always play without waiting for anyone.
+  - A controller that goes away leaves its player standing safely, and coming back (same index) takes it over again.
+  - Keep each player's own state: position, score, and which buttons were down in the last frame (an action happens
+    when a button goes down, not on every frame it is held).
+  - Each player has a strong colour of their own, on the figure and on their score, and appears with a small hop and a
+    sound on joining. Show with pictures, not text, that another controller can join.
+  - Everyone stays visible: one camera that zooms out to hold all players and gently holds them back at its edge, or
+    a split screen in big worlds (in 3D: one renderer, a viewport and a camera for each player).
+  - Playing together comes first (help each other, collect together); against each other only when the child wants it.
+    A grown-up plays with a young child: nobody is thrown out for long, falling means coming back at once.
 - Big, colourful, simple; no reading needed where possible. Sound with the Web Audio API, started on the first tap.
 - Nothing sent or fetched (no fetch, XHR, WebSocket): pictures as inline SVG, canvas drawing or data: URLs. Scripts,
   styles, fonts, images and sounds only from: ${sources} (pinned versions, e.g.

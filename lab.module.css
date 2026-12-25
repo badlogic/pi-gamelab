@@ -100,6 +100,38 @@
 	cursor: pointer;
 }
 
+/* The microphone's switch: the corner on the robot's screen, beside the robot button (56px) over a game. */
+.mic {
+	position: absolute;
+	inset-block-start: max(12px, var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+	inset-inline-start: max(12px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+	z-index: 1;
+	display: grid;
+	place-items: center;
+	inline-size: 56px;
+	block-size: 56px;
+	padding: 0;
+	border-radius: 50%;
+	border: 2px solid currentColor;
+	background: #0a1322;
+	color: #58e8ff;
+	cursor: pointer;
+}
+
+.mic[data-beside] {
+	margin-inline-start: 68px;
+}
+
+.mic[data-mic="off"] {
+	background: #3a1016;
+	color: #ff8a8a;
+}
+
+.mic svg {
+	inline-size: 28px;
+	block-size: 28px;
+}
+
 .parentBack {
 	position: absolute;
 	inset-block-start: max(12px, var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));

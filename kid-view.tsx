@@ -3,7 +3,9 @@
 // the screen with the same robot, small, as the button back. The voice (p2's voice pipeline, `voice/engine.ts`) starts
 // with the screen; where the browser holds the audio back until a gesture, the child's first touch anywhere lets it
 // play. What the child says goes to the robot's session as their message, the robot's answers are spoken in the lab's
-// voice, and talking over the robot stops it. A parent looking "as the child" gets a button back to the parent view.
+// voice, and talking over the robot stops it. The microphone button, beside the robot over a game too, turns the
+// microphone off while the child talks to someone else or to the game. The screen fills the device's (`fullscreen.ts`).
+// A parent looking "as the child" gets a button back to the parent view.
 
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import { type Context, reportError, type SessionId } from "@earendil-works/pi-roam/v1";
@@ -31,6 +33,7 @@ import {
 	useState,
 } from "react";
 import type { GameId, GameRow, LabSettings } from "./contract.ts";
+import { useFullscreen } from "./fullscreen.ts";
 import { GameFrame } from "./game-frame.tsx";
 import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
@@ -46,6 +49,7 @@ type KidProps = { readonly held: RobotHeld; readonly play: Play; readonly onPare
 
 /** The child's screen of the robot: its session's main conversation found first, once the session is there. */
 export function KidView(props: KidProps) {
+	useFullscreen("[data-parent-back]");
 	const session = props.held.data.session ?? null;
 	return session === null ? <KidScreen {...props} conversation={undefined} session={null} /> : <KidOfSession {...props} session={session} />;
 }
@@ -140,7 +144,9 @@ function Voice({
 }) {
 	const voice = useVoice(play, main, settings);
 	const { engine } = voice;
-	const state = faceState(voice.phase);
+	// Off, the robot doesn't listen: its face and words say so; what it does meanwhile (building, talking) shows as ever.
+	const deaf = engine.muted && (voice.phase === "listening" || voice.phase === "talking");
+	const state = deaf ? "inactive" : faceState(voice.phase);
 	return (
 		<>
 			<Avatar className={styles.face} data={{ "data-face": state }} label={settings.robot} onTap={voice.tap} state={state} />
@@ -148,7 +154,7 @@ function Voice({
 				{engine.saying ?? engine.heard ?? ""}
 			</div>
 			<div className={styles.state} data-phase={voice.phase}>
-				{kidWord(settings.language, voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
+				{kidWord(settings.language, deaf ? "micOff" : voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
 			</div>
 			{engine.error === undefined ? null : <div className={styles.error}>{engine.error}</div>}
 			{back === undefined ? null : (
@@ -160,7 +166,48 @@ function Voice({
 					state={state}
 				/>
 			)}
+			{engine.running ? (
+				<MicButton
+					beside={back !== undefined}
+					label={kidWord(settings.language, "microphone")}
+					muted={engine.muted}
+					onToggle={() => engine.setMuted(!engine.muted)}
+				/>
+			) : null}
 		</>
+	);
+}
+
+/** The microphone's switch: in the screen's corner, beside the robot button over a game (`beside`); struck through when off. */
+function MicButton({
+	muted,
+	beside,
+	label,
+	onToggle,
+}: {
+	readonly muted: boolean;
+	readonly beside: boolean;
+	readonly label: string;
+	readonly onToggle: () => void;
+}) {
+	return (
+		<button
+			aria-label={label}
+			aria-pressed={!muted}
+			className={styles.mic}
+			data-beside={beside ? "" : undefined}
+			data-mic={muted ? "off" : "on"}
+			onClick={onToggle}
+			// The press leaves the focus in the game: its keys go on working.
+			onMouseDown={(event) => event.preventDefault()}
+			type="button"
+		>
+			<svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24">
+				<rect height="11" rx="3" width="6" x="9" y="3" />
+				<path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+				{muted ? <path d="M4 3l16 18" /> : null}
+			</svg>
+		</button>
 	);
 }
 
@@ -207,6 +254,8 @@ const KID_WORDS: Readonly<Record<string, Readonly<Record<KidWord, string>>>> = {
 		sleeping: "Ich schlafe",
 		voiceError: "Ich kann dich gerade nicht hören",
 		back: "Zurück zum Roboter",
+		micOff: "Mein Mikrofon ist aus",
+		microphone: "Mikrofon",
 	},
 	en: {
 		tapToWake: "Tap me to wake me up",
@@ -218,10 +267,23 @@ const KID_WORDS: Readonly<Record<string, Readonly<Record<KidWord, string>>>> = {
 		sleeping: "I'm asleep",
 		voiceError: "I can't hear you right now",
 		back: "Back to the robot",
+		micOff: "My microphone is off",
+		microphone: "Microphone",
 	},
 };
 
-type KidWord = "tapToWake" | "listening" | "hearing" | "thinking" | "working" | "speaking" | "sleeping" | "voiceError" | "back";
+type KidWord =
+	| "tapToWake"
+	| "listening"
+	| "hearing"
+	| "thinking"
+	| "working"
+	| "speaking"
+	| "sleeping"
+	| "voiceError"
+	| "back"
+	| "micOff"
+	| "microphone";
 
 /** `word` in the lab's language (English for one without words here). */
 function kidWord(language: string | undefined, word: KidWord): string {
@@ -255,7 +317,7 @@ function faceState(phase: VoicePhase): AvatarState {
 }
 
 /** The words under the face for a phase. */
-function phaseText(phase: Exclude<VoicePhase, "off">): Exclude<KidWord, "tapToWake" | "back"> {
+function phaseText(phase: Exclude<VoicePhase, "off">): Exclude<KidWord, "tapToWake" | "back" | "micOff" | "microphone"> {
 	switch (phase) {
 		case "listening":
 		case "talking":

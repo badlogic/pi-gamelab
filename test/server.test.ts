@@ -35,6 +35,7 @@ import {
 	SpeechAttempts,
 	SpeechKind,
 } from "../contract.ts";
+import { GAMEPAD_KEYS } from "../gamepad.ts";
 import { gameFrameHeaders } from "../server.ts";
 import { LabStore } from "../store.ts";
 
@@ -283,6 +284,7 @@ describe("the game route", () => {
 		assert.match(csp, /form-action 'none'/);
 		// The relay comes first in the head: the game's errors reach the app.
 		assert.match(answer.body, /<head><script>\(\(\) => \{/);
+		assert.ok(answer.body.includes(GAMEPAD_KEYS), "a controller's keys reach the game");
 	});
 
 	it("lets the shell around the page frame a game too, and only the page where there is none", () => {
