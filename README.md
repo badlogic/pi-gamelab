@@ -1,13 +1,15 @@
 # Game lab
 
 A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), applied live like `hello`
-(`p4 apply --dir /home/badlogic/p4.mariozechner.at/data`). Plugin name `demo.gamelab`.
+(`p4 apply --dir /home/badlogic/p4.mariozechner.at/data`). Plugin name `demo.gamelab`. Needs Pi Roam 1.13 or newer.
 
 ## What it is
 
 - **Game lab** (`demo.gamelab.lab`), a workspace kind. It opens with its own app and is made with:
   - its **Robot**, fixed: the settings, the games, and the game on the child's screen;
   - starter **Robot rules** (the prompt plugin's instructions, kid-safety text the parent edits);
+  - its **Robot tools**, fixed: the tools the robot makes games with, the lab's own, so they are there also once the lab is
+    closed to things from above (its robot still needs a model, Code mode and Subagent tools let in then);
   - **Coding tools** with every tool switched off: the robot has no files and no shell;
   - its **Speech service**, fixed (below).
 
@@ -42,7 +44,18 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
       itself (a Settings face in its own head, with its way up, "‹ <place> Settings").
     - The app draws the main area to its edges: each screen insets itself (Elanor's `Container`), but the child's.
   - **No lab** (the app named at home): the labs right below Pi as cards, and New game lab.
-- **Agent tools** (`demo__gamelab__robot`): list, read, make, rewrite, edit, undo, open, close, errors. A prompt
+- **The agents' tools come from sets**, a switch per tool, in Settings → Things → Agent tools. One of each is at Global
+  with every tool on; a place overrides or disables them, and a closed place has none but its own:
+  - **Robot tools** (`demo.gamelab.robot-tools`): the tools in `demo__gamelab__robot`. A lab's own have the games' tools on
+    and `settings`, `configure`, `voices` and "Agents in here can change this" off. The robot's prompt
+    promises only what is on: with `make` off it still changes and opens the games there are.
+  - **Game lab tools** (`demo.gamelab.lab-tools`): `demo__gamelab__lab__make`.
+  - **Game lab speech tools** (`demo.gamelab.speech-tools`): the tools in `demo__gamelab__speech`.
+
+  A lab made before the plugin had sets has no Robot tools of its own: while it is closed, its robot makes no games until
+  somebody makes one there (**+ New** in the lab's Settings, Robot tools) or lets Global's in. Agents disable a robot or a
+  speech service at a place only as Admin.
+- **The robot's tools** (`demo__gamelab__robot`): list, read, make, rewrite, edit, undo, open, close, errors. A prompt
   section splits the robot's session in two. The main conversation is the child's robot: it speaks the lab's language
   in short sentences, says what will happen, and hands every game's making or change to a builder subagent
   (`pi__subagents__tools__spawn`, tools `demo__gamelab__robot`), never waiting for it. So a child's barge-in (which
@@ -75,7 +88,7 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 | `gamepad.ts` | the script that turns a controller into keys in a game |
 | `speech.ts` | the lab's speech service, its token for one call, its voices |
 | `voice.ts` | the voice room's bridge |
-| `worker.ts` | the agents' tools (a lab's make, the robot's games and settings, the speech service) and the robot's prompt section |
+| `worker.ts` | the agents' tools (a lab's make, the robot's games and settings, the speech service), given through their sets, and the robot's prompt section |
 | `web.tsx` | the page's registrations |
 | `lab-make.tsx` | the lab's make form |
 | `lab-app.tsx` | the app: who reads it, the parent view or the child's, a focused target |

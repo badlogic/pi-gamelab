@@ -2,7 +2,8 @@
 // app), its fixed Robot thing (`demo.gamelab.robot`: the robot's settings, its session, and the games: self-contained
 // HTML pages the robot's agent makes and edits), its fixed Speech service (`demo.gamelab.speech`: the sts-server's
 // address and token, the token in Secrets), the make form's token staging (`SpeechAttempts`: a make's input never
-// holds a secret), the app, and the routes a game and the voice room are reached by.
+// holds a secret), the app, and the routes a game and the voice room are reached by; and the three sets the agents get
+// their tools from: Robot tools (a lab is made with its own), Game lab tools and Game lab speech tools (one each in Pi).
 
 import {
 	admin,
@@ -27,6 +28,7 @@ import {
 	union,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
 import { gamelabPlugin, messages } from "./plugin.ts";
 
@@ -120,7 +122,7 @@ export const LabApp = gamelabPlugin.app("app");
 
 /**
  * A game lab: opens with its app; made with its Robot (its settings from the input, the rest the defaults), its Robot
- * rules, its coding tools off and its Speech service (the address given or `DEFAULT_SPEECH_URL`; the token staged as
+ * rules, its own Robot tools (the games' alone: `LAB_ROBOT_TOOLS_OFF`), its coding tools off and its Speech service (the address given or `DEFAULT_SPEECH_URL`; the token staged as
  * `speechAttempt` by the make form, else set later); its session after. Agents make one at Admin: it shapes the
  * robot's agent.
  */
@@ -145,6 +147,8 @@ export const Lab = gamelabPlugin.workspace("lab", {
 /** The lab's robot: its settings, its session, its games. One per lab, fixed (made with it). */
 export const RobotKind = gamelabPlugin.thing("robot", {
 	version: 1,
+	// Agents make none by itself: disabling one at a place below its lab asks Admin of them.
+	placeAtLeast: { people: editor, agents: admin },
 	state: {
 		settings: LabSettings,
 		/** The robot's session (made right after the lab); null until it is. */
@@ -241,6 +245,7 @@ export const RobotId = str<RobotId>();
  */
 export const SpeechKind = gamelabPlugin.thing("speech", {
 	version: 1,
+	placeAtLeast: { people: editor, agents: admin },
 	state: { url: str(), tokenSet: bool() },
 	methods: {
 		setUrl: method(obj({ url: SpeechUrl })),
@@ -260,6 +265,50 @@ export const SpeechKind = gamelabPlugin.thing("speech", {
 export type SpeechId = IdOf<typeof SpeechKind>;
 
 export const SpeechId = str<SpeechId>();
+
+/**
+ * The switches of the agents' tools over a lab's robot, in the order Settings shows them: the games', then the robot's
+ * settings'. Each is the last part of its tool's name (`demo__gamelab__robot__make`).
+ */
+export const ROBOT_SWITCHES = [
+	"list",
+	"read",
+	"make",
+	"rewrite",
+	"edit",
+	"undo",
+	"open",
+	"close",
+	"errors",
+	"settings",
+	"configure",
+	"voices",
+] as const;
+
+/**
+ * The robot tools: which of the tools over a lab's robot a place's agents have. A lab is made with its own, so its robot
+ * makes games also where nothing comes down from above; Pi's are a setup agent's. What they may do with a robot stays
+ * the robot's: its Play, Make games and Configure.
+ */
+export const RobotToolsKind = gamelabPlugin.thing("robot-tools", toolSwitches(ROBOT_SWITCHES, "Robot tools"));
+
+/**
+ * What a lab's own robot tools have off: the robot makes games, and neither its settings (its prompt says them) nor its
+ * tools are its to change. A parent switches them on in the lab's Settings.
+ */
+export const LAB_ROBOT_TOOLS_OFF = ["settings", "configure", "voices", "manage"] as const;
+
+/** The switch of the agents' tool over labs (`demo__gamelab__lab__make`). */
+export const LAB_SWITCHES = ["make"] as const;
+
+/** The game lab tools: whether a place's agents set labs up. */
+export const LabToolsKind = gamelabPlugin.thing("lab-tools", toolSwitches(LAB_SWITCHES, "Game lab tools"));
+
+/** The switches of the agents' tools over a lab's speech service (`demo__gamelab__speech__read`). */
+export const SPEECH_SWITCHES = ["read", "configure"] as const;
+
+/** The game lab speech tools: which of the tools over a lab's speech service a place's agents have. */
+export const SpeechToolsKind = gamelabPlugin.thing("speech-tools", toolSwitches(SPEECH_SWITCHES, "Game lab speech tools"));
 
 /** The address a new speech service starts with (Mario: prefilled, editable). */
 export const DEFAULT_SPEECH_URL = "https://voice.mariozechner.at";

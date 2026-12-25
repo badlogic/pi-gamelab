@@ -71,6 +71,23 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "✖ lets no AGENTS.md files or session defaults",
 	},
 	{
+		rule: "a lab's robot has its own tools, also once the lab is closed",
+		file: "server.ts",
+		find: `				{ kind: RobotToolsKind, name: "Robot tools", input: { disabled: [...LAB_ROBOT_TOOLS_OFF] }, fixed: true },
+`,
+		replace: "",
+		tests: [SERVER_TEST],
+		fails: "✖ has robot tools of its own",
+	},
+	{
+		rule: "a robot without the tools promises no games",
+		file: "worker.ts",
+		find: "if (!makes && !changes)",
+		replace: "if (has.length < 0)",
+		tests: ["test/worker.test.ts"],
+		fails: "✖ makes games where only a lab's own robot tools are",
+	},
+	{
 		rule: "the child doesn't make games",
 		file: "contract.ts",
 		find: "atLeast: { people: editor, agents: participant },",

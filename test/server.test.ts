@@ -1,5 +1,5 @@
 // The game lab on a real test server (only `/v1*` imports, as a third party tests): a lab made by a parent comes with
-// its Robot, its Robot rules, its coding tools off and its Speech service (the token the make form staged, in Secrets;
+// its Robot, its Robot rules, its own Robot tools (there also once the lab is closed), its coding tools off and its Speech service (the token the make form staged, in Secrets;
 // one made without a token has none until it is set), and right after with its robot session, where no AGENTS.md
 // files or session defaults from Pi reach; the game route serves a game's page in its sandbox (its CSP: an opaque
 // origin, loads from the allowed hosts, nothing sent, framed by the page's origin) to who may play it, a hidden one
@@ -18,6 +18,7 @@ import {
 	type PersonId,
 	type Reference,
 	ThingsList,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
@@ -30,10 +31,14 @@ import {
 	type GameId,
 	Lab,
 	type RobotId,
+	LAB_ROBOT_TOOLS_OFF,
+	LabToolsKind,
 	RobotKind,
+	RobotToolsKind,
 	SAMPLE_PATH,
 	SpeechAttempts,
 	SpeechKind,
+	SpeechToolsKind,
 } from "../contract.ts";
 import { GAMEPAD_KEYS } from "../gamepad.ts";
 import { gameFrameHeaders } from "../server.ts";
@@ -185,6 +190,36 @@ describe("a lab", () => {
 				[],
 				`${kind}: none reaches the robot's session`,
 			);
+		}
+	});
+
+	it("has robot tools of its own, for the games alone: its session has them also while the lab is closed", async () => {
+		const own = await t.host.root(async (ctx) => {
+			const things = await ctx.get(ThingsList, { workspace: lab, kind: RobotToolsKind.name, from: "here" });
+			const watch = await things.list.watch(ctx);
+			await watch.stop();
+			return watch.value.rows[0]!;
+		}, context);
+		assert.equal(own.fixed, true);
+		const off = await t.host.root(async (ctx) => {
+			const set = await ctx.get(RobotToolsKind.contract, { workspace: lab, thing: own.thing as never });
+			const watch = await set.disabled!.watch(ctx);
+			await watch.stop();
+			return watch.value;
+		}, context);
+		assert.deepEqual([...off].sort(), [...LAB_ROBOT_TOOLS_OFF].sort());
+		const close = (shown: boolean) =>
+			t.host.root(async (ctx) => {
+				await (await ctx.get(Workspace, { workspace: lab })).setShowsThings!({ shown }, ctx);
+			}, context);
+		const shownIn = async (kind: KindName) => (await listed(session, kind)).filter(({ hidden }) => !hidden).length;
+		await close(false);
+		try {
+			assert.equal(await shownIn(RobotToolsKind.name), 1, "the lab's own");
+			assert.equal(await shownIn(LabToolsKind.name), 0);
+			assert.equal(await shownIn(SpeechToolsKind.name), 0);
+		} finally {
+			await close(true);
 		}
 	});
 

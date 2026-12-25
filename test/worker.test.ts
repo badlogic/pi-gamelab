@@ -4,11 +4,21 @@
 // session), the prompt section that makes the main agent the child's robot handing the games' work to a builder
 // subagent (and tells the builder how to make them), and a script that makes a game, opens it on the child's screen,
 // edits it exactly once, reads it, lists it, and closes it; an edit whose text isn't in the page is refused with what
-// to do.
+// to do. The tools come from three sets seeded in Pi, under the names they had; a lab's own robot tools (closed to
+// things from above, as in a closed lab) give the games' tools alone, and the robot promises only what is switched on.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type KindName, type PersonId, sessionOf } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type KindName,
+	type PersonId,
+	sessionOf,
+	type ThingId,
+	ThingsList,
+	until,
+	Workspace,
+} from "@earendil-works/pi-roam/v1";
 import { makeThing, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
@@ -19,10 +29,19 @@ import {
 	testHarness,
 	testServer,
 	thingsStore,
+	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { DEFAULT_SOURCES, RobotKind } from "../contract.ts";
+import {
+	DEFAULT_SOURCES,
+	LAB_ROBOT_TOOLS_OFF,
+	LabToolsKind,
+	RobotKind,
+	RobotToolsKind,
+	SpeechToolsKind,
+} from "../contract.ts";
 import { LabStore } from "../store.ts";
+import { LABS, ROBOTS, SPEECHES } from "../worker.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -31,6 +50,12 @@ let h: TestHarness;
 beforeEach(async () => {
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
 	h = await testHarness(t, { plugins: [ROOT] }, context);
+	// The tools come from the sets seeded in Pi, which the session's worker holds a moment later.
+	for (const { name } of [RobotToolsKind, LabToolsKind, SpeechToolsKind]) {
+		const { thing } = await t.host.get(OneThing, { kind: name }, context);
+		const set = await until(thing, (id) => id !== "", within(name, context));
+		await h.held(set as ThingId, ({ granted }) => granted.has("use"), within(`${name} held`, context));
+	}
 });
 afterEach(async () => {
 	try {
@@ -67,6 +92,97 @@ function answer(index: number): Record<string, unknown> {
 	const text = h.results()[index]!.text;
 	return JSON.parse(text.slice(text.indexOf("{")));
 }
+
+/** The game lab's tools the agent's scripts can call now, by namespace. */
+async function toolsNow(): Promise<Record<string, string[]>> {
+	const code = 'return { names: Object.keys(tools).filter((name) => name.startsWith("demo__gamelab__")).sort() };';
+	h.respond([
+		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("ok")]),
+	]);
+	assert.equal((await h.ask("go", context)).status, "done");
+	const found: Record<string, string[]> = {};
+	for (const name of answer(h.results().length - 1).names as string[]) {
+		const at = name.lastIndexOf("__");
+		(found[name.slice("demo__gamelab__".length, at)] ??= []).push(name.slice(at + 2));
+	}
+	return found;
+}
+
+/** The tools that make and show games. */
+const GAMES = ["close", "edit", "errors", "list", "make", "open", "read", "rewrite", "undo"];
+
+it("gives every tool under the name it had, in a line per namespace of every request, as before", async () => {
+	const own = ["config", "make", "switch"];
+	assert.deepEqual(await toolsNow(), {
+		lab: ["make"],
+		lab_tools: own,
+		robot: [...GAMES, "configure", "settings", "voices"].sort(),
+		robot_tools: own,
+		speech: ["configure", "read"],
+		speech_tools: own,
+	});
+	const lines = h.sections().get("codemode")!.split("\n").filter((line) => line.includes("demo__gamelab__"));
+	assert.equal(lines.length, 3, lines.join("\n"));
+	for (const { description } of [LABS, ROBOTS, SPEECHES])
+		assert.ok(lines.some((line) => line.includes(description.slice(0, 80))), description);
+});
+
+it("makes games where only a lab's own robot tools are, and promises only what is switched on", async () => {
+	const robot = await robotHere();
+	const me = await owner(t, context);
+	const by = { kind: "person", person: me.person } as const;
+	const store = await thingsStore(t.host, context);
+	const set = (await store.make(
+		{
+			workspace: h.workspace,
+			kind: RobotToolsKind.name,
+			name: "Robot tools",
+			input: { disabled: [...LAB_ROBOT_TOOLS_OFF] },
+			by,
+		},
+		context,
+	)) as ThingId;
+	// Closed to things from above but what the agent runs on, as a closed lab is.
+	await (await t.client(me, context)).root(async (ctx) => {
+		const here = await ctx.get(Workspace, { workspace: h.workspace });
+		await here.setShowsThings!({ shown: false }, ctx);
+		const things = await ctx.get(ThingsList, { workspace: h.workspace, kind: "" as KindName, from: "above" });
+		const listed = await things.list.watch(ctx);
+		await listed.stop();
+		for (const { thing, kind } of listed.value.rows)
+			if (!kind.startsWith("demo.")) await here.hideThing!({ thing, shown: true }, ctx);
+	}, context);
+	await h.held(set, ({ granted }) => granted.has("use"), within("the lab's robot tools held", context));
+	await eventually(toolsNow, (now) => Object.keys(now).length === 1);
+	assert.deepEqual(await toolsNow(), { robot: GAMES });
+	assert.match(h.sections().get("gamelab_robot")!, /pi__subagents__tools__spawn/);
+	/** The robot's section once `off` of the set's tools are off too. */
+	const without = async (...off: ("make" | "edit" | "rewrite" | "open")[]) => {
+		await (await t.client(me, context)).root(async (ctx) => {
+			const held = await ctx.get(RobotToolsKind.contract, { workspace: h.workspace, thing: set as never });
+			for (const tool of off) await held.switchTool!({ tool, on: false }, ctx);
+		}, context);
+		await eventually(toolsNow, ({ robot: now }) => off.every((tool) => now?.includes(tool) === false));
+		return h.sections().get("gamelab_robot")!;
+	};
+	// Making alone off: the games there are still changed (by a builder) and opened.
+	const changes = await without("make");
+	assert.match(changes, /You can't make new games now/);
+	assert.match(changes, /When Leo asks for a change:/);
+	assert.match(changes, /pi__subagents__tools__spawn/);
+	assert.match(changes, /Opening or closing a game you do yourself/);
+	assert.doesNotMatch(changes, /A new game: make it|make, rewrite/);
+	const opens = await without("edit", "rewrite");
+	assert.match(opens, /You are Robo, a friendly robot/);
+	assert.match(opens, /You can't make or change games now/);
+	assert.match(opens, /Opening or closing a game you do yourself/);
+	assert.ok(opens.includes(`robot = ${robot}`), "what it opens games with");
+	assert.doesNotMatch(opens, /subagent|builder/, "nobody to build");
+	const nothing = await without("open");
+	assert.match(nothing, /You can't make, change or open games now/);
+	assert.doesNotMatch(nothing, /__|subagent|builder/, "no tool it hasn't got");
+});
 
 it("tells the agent it is the child's robot, in the lab's language, and which hosts a game may load from", async () => {
 	const robot = await robotHere();

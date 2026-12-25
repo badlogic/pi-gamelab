@@ -1,10 +1,22 @@
 // The game lab on the page: the lab workspace kind's look and make form (the child's name and age, the language, the
 // robot's name, the speech service's address and token); the Robot's and the Speech service's Settings parts; the
-// lab's app (the robot for the child, the transcript and games for the parent, deciding on the chrome); its texts.
+// switches of the three sets of agents' tools; the lab's app (the robot for the child, the transcript and games for the parent, deciding on the chrome); its texts.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, CloudIcon, PluginTexts, SmartToyIcon, thingPage, workspacePage } from "@earendil-works/pi-roam/v1/web";
-import { LabApp, Lab, RobotKind, SpeechKind } from "./contract.ts";
+import { appView, CheckRow, CloudIcon, PluginTexts, SmartToyIcon, thingPage, workspacePage } from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
+import {
+	LAB_SWITCHES,
+	Lab,
+	LabApp,
+	LabToolsKind,
+	ROBOT_SWITCHES,
+	RobotKind,
+	RobotToolsKind,
+	SPEECH_SWITCHES,
+	SpeechKind,
+	SpeechToolsKind,
+} from "./contract.ts";
 import { LabAppView } from "./lab-app.tsx";
 import { LabMake } from "./lab-make.tsx";
 import { LAB_SETTINGS, labRoute } from "./lab-route.ts";
@@ -37,6 +49,49 @@ export default defineFacet((_host, self) => {
 		icon: CloudIcon,
 		views: [],
 		settings: { component: SpeechSettings, read: SPEECH_SETTINGS_READ },
+	});
+	switchesPage(self, RobotToolsKind, {
+		title: messages.message("robotTools"),
+		icon: SmartToyIcon,
+		makeRow: CheckRow,
+		note: messages.message("robotToolsNote"),
+		hiddenLine: messages.message("robotToolsHidden"),
+		switches: ROBOT_SWITCHES,
+		labels: {
+			list: { heading: messages.message("games"), label: messages.message("toolList") },
+			read: { label: messages.message("toolRead") },
+			make: { label: messages.message("toolMake") },
+			rewrite: { label: messages.message("toolRewrite") },
+			edit: { label: messages.message("toolEdit") },
+			undo: { label: messages.message("toolUndo") },
+			open: { label: messages.message("toolOpen") },
+			close: { label: messages.message("toolClose") },
+			errors: { label: messages.message("toolErrors") },
+			settings: { heading: messages.message("toolsRobot"), label: messages.message("toolSettings") },
+			configure: { label: messages.message("toolConfigure"), line: messages.message("toolAdmin") },
+			voices: { label: messages.message("toolVoices"), line: messages.message("toolAdmin") },
+		},
+	});
+	switchesPage(self, LabToolsKind, {
+		title: messages.message("labTools"),
+		icon: SmartToyIcon,
+		makeRow: CheckRow,
+		note: messages.message("labToolsNote"),
+		hiddenLine: messages.message("labToolsHidden"),
+		switches: LAB_SWITCHES,
+		labels: { make: { label: messages.message("toolMakeLab"), line: messages.message("toolAdmin") } },
+	});
+	switchesPage(self, SpeechToolsKind, {
+		title: messages.message("speechTools"),
+		icon: CloudIcon,
+		makeRow: CheckRow,
+		note: messages.message("speechToolsNote"),
+		hiddenLine: messages.message("speechToolsHidden"),
+		switches: SPEECH_SWITCHES,
+		labels: {
+			read: { label: messages.message("toolReadSpeech") },
+			configure: { label: messages.message("toolConfigureSpeech"), line: messages.message("toolAdmin") },
+		},
 	});
 	appView(self, {
 		id: LabApp,

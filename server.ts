@@ -1,5 +1,6 @@
 // The game lab on the server: its store; the lab workspace kind (opening with the lab's app, made with its Robot, its
-// Robot rules, its coding tools switched off and its Speech service; its robot session made right after); the Robot
+// Robot rules, its own Robot tools, its coding tools switched off and its Speech service; its robot session made right
+// after); the three sets of agents' tools; the Robot
 // kind (settings, games, the game on the child's screen, single-use addresses of a game's page and of the voice room);
 // the Speech service kind (its token in Secrets; the make form's staged by `SpeechAttempts`, so no make input holds
 // it); the game route (a game's
@@ -28,6 +29,7 @@ import {
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -40,6 +42,7 @@ import {
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/pi-roam/v1/server";
+import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
@@ -49,14 +52,21 @@ import {
 	GAME_PATH,
 	GameId,
 	type GameRow,
+	LAB_ROBOT_TOOLS_OFF,
+	LAB_SWITCHES,
 	Lab,
 	LabApp,
 	type LabSettings,
+	LabToolsKind,
+	ROBOT_SWITCHES,
 	ROOM_PATH,
 	RobotId,
 	RobotKind,
+	RobotToolsKind,
+	SPEECH_SWITCHES,
 	SpeechAttempts,
 	SpeechKind,
+	SpeechToolsKind,
 	type Voices,
 } from "./contract.ts";
 import { GAMEPAD_KEYS } from "./gamepad.ts";
@@ -81,8 +91,16 @@ const ROBOT_RULES = `You talk with a child. Be kind, patient and encouraging, an
 - If the child is sad, hurt or asks about something serious, say gently that this is something to talk about with a parent.
 - Never pretend to be a person. You are a robot friend who makes games.`;
 
+/** The switches off, per thing of each set of agents' tools. */
+const RobotSwitches = gamelabPlugin.thingValue(RobotToolsKind, "robot-switches", switchesValue(ROBOT_SWITCHES));
+const LabSwitches = gamelabPlugin.thingValue(LabToolsKind, "lab-switches", switchesValue(LAB_SWITCHES));
+const SpeechSwitches = gamelabPlugin.thingValue(SpeechToolsKind, "speech-switches", switchesValue(SPEECH_SWITCHES));
+
 export default defineFacet((host) => {
 	serveStore(host);
+	serveToolSwitches(host, RobotToolsKind, ROBOT_SWITCHES, RobotSwitches);
+	serveToolSwitches(host, LabToolsKind, LAB_SWITCHES, LabSwitches);
+	serveToolSwitches(host, SpeechToolsKind, SPEECH_SWITCHES, SpeechSwitches);
 	const staged = new Map<string, Staged>();
 	/** The token staged as `attempt` for `person`, taken now; refused when it isn't theirs or expired. */
 	const take = (attempt: string, person: string | undefined): string => {
@@ -138,6 +156,8 @@ export default defineFacet((host) => {
 					fixed: true,
 				},
 				{ kind: InstructionsKind, name: "Robot rules", input: { text: ROBOT_RULES }, fixed: false },
+				// The robot's tools are the lab's own: it makes games also once the lab is closed to things from above.
+				{ kind: RobotToolsKind, name: "Robot tools", input: { disabled: [...LAB_ROBOT_TOOLS_OFF] }, fixed: true },
 				// The robot works on games only: no files, no shell, here and in its session.
 				{
 					kind: CodingToolsKind,
