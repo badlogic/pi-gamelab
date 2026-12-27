@@ -32,7 +32,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { GameId, GameRow, LabSettings } from "./contract.ts";
+import { ENGINE, type GameId, type GameRow, type LabSettings } from "./contract.ts";
 import { useFullscreen } from "./fullscreen.ts";
 import { GameFrame } from "./game-frame.tsx";
 import styles from "./lab.module.css";
@@ -154,9 +154,9 @@ function Voice({
 				{engine.saying ?? engine.heard ?? ""}
 			</div>
 			<div className={styles.state} data-phase={voice.phase}>
-				{kidWord(settings.language, deaf ? "micOff" : voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
+				{kidWord(settings.language, engine.unset ? "voiceUnset" : deaf ? "micOff" : voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
 			</div>
-			{engine.error === undefined ? null : <div className={styles.error}>{engine.error}</div>}
+			{engine.error === undefined || engine.unset ? null : <div className={styles.error}>{engine.error}</div>}
 			{back === undefined ? null : (
 				<Avatar
 					className={styles.back}
@@ -253,6 +253,7 @@ const KID_WORDS: Readonly<Record<string, Readonly<Record<KidWord, string>>>> = {
 		speaking: "Ich spreche",
 		sleeping: "Ich schlafe",
 		voiceError: "Ich kann dich gerade nicht hören",
+		voiceUnset: "Ich kann noch nicht hören und sprechen. Frag deine Eltern.",
 		back: "Zurück zum Roboter",
 		micOff: "Mein Mikrofon ist aus",
 		microphone: "Mikrofon",
@@ -266,6 +267,7 @@ const KID_WORDS: Readonly<Record<string, Readonly<Record<KidWord, string>>>> = {
 		speaking: "I'm talking",
 		sleeping: "I'm asleep",
 		voiceError: "I can't hear you right now",
+		voiceUnset: "I can't hear or talk yet. Ask your parents.",
 		back: "Back to the robot",
 		micOff: "My microphone is off",
 		microphone: "Microphone",
@@ -281,6 +283,7 @@ type KidWord =
 	| "speaking"
 	| "sleeping"
 	| "voiceError"
+	| "voiceUnset"
 	| "back"
 	| "micOff"
 	| "microphone";
@@ -317,7 +320,7 @@ function faceState(phase: VoicePhase): AvatarState {
 }
 
 /** The words under the face for a phase. */
-function phaseText(phase: Exclude<VoicePhase, "off">): Exclude<KidWord, "tapToWake" | "back" | "micOff" | "microphone"> {
+function phaseText(phase: Exclude<VoicePhase, "off">): Exclude<KidWord, "tapToWake" | "back" | "micOff" | "microphone" | "voiceUnset"> {
 	switch (phase) {
 		case "listening":
 		case "talking":
@@ -385,7 +388,9 @@ function useVoice(
 				{ address: async () => (await valueOf(now.current.room, (ctx) => play.voiceUrl({}, ctx))).url },
 				() => chatOf(now.current.feed, now.current.settings, now.current.run),
 				() => {
-					const voice = now.current.settings.voice;
+					// One of an older speech server's isn't there any more: the default speaks.
+					const picked = now.current.settings.voice;
+					const voice = picked?.engine === ENGINE ? picked : undefined;
 					return {
 						engine: voice?.engine ?? "",
 						voice: voice?.voice ?? "",

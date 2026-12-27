@@ -1,15 +1,14 @@
 // The lab's voice room on the server: `WS <ROOM_PATH>/<workspace>/<robot>` (reached through a single-use address,
-// `voiceUrl`) bridged to the speech service's `/room` (sts-server, p2's speech service: its protocol is p2's voice
-// plugin's, `voice/protocol.ts` here). The page talks only to pi; pi signs in to the service with the speech service's
-// token (from Secrets, never sent to a page) and tells it who is talking, from the request's person: the robot's
-// voice is the lab's own room (`p2-gamelab-<robot>`), its speaker the person holding Play on the robot. The socket
-// closes when the person loses Play, when the service goes, or when the page goes.
+// `voiceUrl`) bridged to the room of the Speech service that applies at the lab, through the voice plugin's door
+// (`speech.ts`; the protocol: `voice/protocol.ts`). The page talks only to pi, which tells the room who is talking, from
+// the request's person: the robot's voice is the lab's own room (`p2-gamelab-<robot>`), its speaker the person holding
+// Play on the robot. The socket closes when the person loses Play, when the service goes, or when the page goes.
 
 import { type Ctx, checkValue, contribute, type PiRoamPrincipal, type PersonId, WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
 import { abortWhenLost, Http, type HttpRequest, People } from "@earendil-works/pi-roam/v1/server";
 import { RobotId, RobotKind, ROOM_PATH } from "./contract.ts";
 import { gamelabPlugin } from "./plugin.ts";
-import { speechAt, withToken } from "./speech.ts";
+import { speechAt } from "./speech.ts";
 
 /** A browser's text commands the room takes (anything else is dropped): p2's voice protocol. */
 const COMMANDS = new Set(["reset", "vad", "config", "speak", "cancel"]);
@@ -52,23 +51,16 @@ async function bridge(socket: import("ws").WebSocket, request: HttpRequest, ctx:
 		return;
 	}
 	const speech = await speechAt(workspace as WorkspaceId, ctx);
-	if (speech === undefined) {
-		// The page says the reason as it is (`voice/engine.ts`, `UNSET_CODE`).
-		socket.close(1013, "The speech service has no token yet: set it in the lab's Robot tab");
+	const name = await personName(ctx, principal.person);
+	const upstream =
+		speech?.state === "ready"
+			? await speech.door.room(speech.speech, roomOf(robot!), { id: principal.person, name }, ctx)
+			: undefined;
+	if (upstream === undefined) {
+		// The page says it in the child's words (`voice/engine.ts`, `UNSET_CODE`), and asks again.
+		socket.close(1013, "Voice isn't set up on this Pi");
 		return;
 	}
-	const name = await personName(ctx, principal.person);
-	const upstream = await withToken(speech, ctx, async (token) =>
-		new WebSocket(`${speech.url.replace(/^http/, "ws")}/room`, {
-			headers: {
-				Authorization: `Bearer ${token}`,
-				"X-Room": roomOf(robot!),
-				"X-Participant-Id": principal.person.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64) || "person",
-				"X-Participant-Name": encodeURIComponent(name.slice(0, 64)),
-				"X-Participant-Role": "owner",
-			},
-		} as unknown as string[]),
-	);
 	upstream.binaryType = "arraybuffer";
 	// Commands sent before the service answers wait for it (microphone frames are dropped: a few ms).
 	const early: string[] = [];

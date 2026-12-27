@@ -1,13 +1,12 @@
-// The game lab for the agents. Their tools come from three sets, each tool while its switch is on: a lab's make through
-// the Game lab tools (`demo__gamelab__lab__make`: the lab with its robot's settings and its speech service's address and
-// token, for a setup agent at Admin); the tools over a robot through the Robot tools, in the code-mode namespace
-// `demo__gamelab__robot` (the games: list, read, make, rewrite, edit, undo, open, close, errors; the settings:
-// settings, configure, voices: each opens the robot for its call, as the agents, with the tick it needs); the speech
-// service's through the Game lab speech tools (`demo__gamelab__speech`: read, configure). And a part on the robot the
-// robot's session holds (it comes down from the lab: the agents' Participant gives Play and Make games) whose prompt
-// section splits the session in two: the main conversation is the child's robot (who it talks to, in which language, out
-// loud; it hands every game's work to a builder subagent, so a child's barge-in stops only its talk), the builder makes
-// and changes the games (how, and which hosts a game may load from).
+// The game lab for the agents. Their tools come from two sets, each tool while its switch is on: a lab's make through
+// the Game lab tools (`demo__gamelab__lab__make`: the lab with its robot's settings, for a setup agent at Admin); the
+// tools over a robot through the Robot tools, in the code-mode namespace `demo__gamelab__robot` (the games: list, read,
+// make, rewrite, edit, undo, open, close, errors; the settings: settings, configure, voices: each opens the robot for
+// its call, as the agents, with the tick it needs). And a part on the robot the robot's session holds (it comes down from
+// the lab: the agents' Participant gives Play and Make games) whose prompt section splits the session in two: the main
+// conversation is the child's robot (who it talks to, in which language, out loud; it hands every game's work to a
+// builder subagent, so a child's barge-in stops only its talk), the builder makes and changes the games (how, and which
+// hosts a game may load from).
 
 import {
 	agentKind,
@@ -47,7 +46,6 @@ import {
 import { chord, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import {
 	DEFAULT_SOURCES,
-	DEFAULT_SPEECH_URL,
 	GAME_MAX,
 	GameId,
 	GameRow,
@@ -62,13 +60,7 @@ import {
 	RobotName,
 	RobotToolsKind,
 	SOURCES_MAX,
-	SPEECH_SWITCHES,
 	SourceHost,
-	SpeechId,
-	SpeechKind,
-	SpeechToken,
-	SpeechToolsKind,
-	SpeechUrl,
 	VoiceChoice,
 	Voices,
 } from "./contract.ts";
@@ -77,9 +69,6 @@ import {
 const ROBOT_FROM = "`robot` from the game lab section of your instructions";
 
 const Robot = { robot: RobotId };
-
-/** Where a speech service's id comes from. */
-const SPEECH_FROM = `\`speech\` from demo__gamelab__lab__make's answer or ${agentTool(Workspace.name, "things")}`;
 
 /** Each set's namespace, the kind's its tools act on, with its one line in every request. */
 export const LABS = {
@@ -92,11 +81,6 @@ export const ROBOTS = {
 		"Game lab: the games you make for the child (self-contained HTML pages) and the child's screen; a lab's robot " +
 		"settings.",
 };
-export const SPEECHES = {
-	name: agentKind(SpeechKind.name),
-	description: "A game lab's speech service: its address and token.",
-};
-
 export default defineFacet((_host, self) => {
 	// Each set's own make, config and switch stand in its tools' namespace: no line more in every request.
 	switchedTools(self, LabToolsKind, ({ here }) => [makeLab(here)], LABS);
@@ -118,17 +102,10 @@ export default defineFacet((_host, self) => {
 		names: ROBOT_SWITCHES,
 		seed: "Robot tools",
 	});
-	switchedTools(self, SpeechToolsKind, [speechRead, speechConfigure], SPEECHES);
-	switchesTools(self, SpeechToolsKind, {
-		namespace: SPEECHES,
-		makes: "a speech service",
-		names: SPEECH_SWITCHES,
-		seed: "Game lab speech tools",
-	});
 	thingHarness(self, RobotKind, (things) => ({ prompt: [robotSection(things)] }));
 });
 
-/** demo__gamelab__lab__make: a lab with its robot and speech service set up. */
+/** demo__gamelab__lab__make: a lab with its robot set up. */
 function makeLab(here: SessionObjects["here"]) {
 	return defineTool({
 		name: agentTool(Lab.name, "make"),
@@ -138,10 +115,10 @@ function makeLab(here: SessionObjects["here"]) {
 			"(Robo), `voice` the speech service's voice (from demo__gamelab__robot__voices once it is made; the service's " +
 			`default when left out), \`sources\` the hosts a game may load from (${DEFAULT_SOURCES.join(", ")}), ` +
 			"`model` what the robot's session starts with (the nearest session defaults' when left out). The lab comes " +
-			`with its Robot, Robot rules, Robot tools, coding tools off and its speech service at \`speechUrl\` (${DEFAULT_SPEECH_URL}) ` +
-			"with `token` (none: set it later with demo__gamelab__speech__configure); its robot's session follows " +
-			"by itself. Invite the child with pi__things__workspace__invite (role participant). Needs Admin at the " +
-			`place. Answers \`{ workspace, robot, speech }\`. ${MAKER_NOTE}`,
+			"with its Robot, Robot rules, Robot tools and coding tools off; its robot's session follows by itself. The robot " +
+			"speaks through the Speech service that applies there (Voice mode's, in Global); a lab in a place that takes none " +
+			"from above gets one of its own.  Invite the child with pi__things__workspace__invite (role participant). Needs Admin at the " +
+			`place. Answers \`{ workspace, robot }\`. ${MAKER_NOTE}`,
 		parameters: obj({
 			workspace: WorkspaceId,
 			name: str({ min: 1, max: 200 }),
@@ -152,19 +129,14 @@ function makeLab(here: SessionObjects["here"]) {
 			voice: opt(union([VoiceChoice, nul()])),
 			sources: opt(arr(SourceHost, { max: SOURCES_MAX })),
 			model: opt(ModelChoiceOrNull),
-			speechUrl: opt(SpeechUrl),
-			token: opt(SpeechToken),
 		}),
-		structuredOutputSchema: obj({ workspace: WorkspaceId, robot: RobotId, speech: SpeechId }),
-		execute: async ({ workspace, name, token, ...input }, _api, context) =>
+		structuredOutputSchema: obj({ workspace: WorkspaceId, robot: RobotId }),
+		execute: async ({ workspace, name, ...input }, _api, context) =>
 			answered(
 				await chord(async (ctx) => {
 					const lab = await makeWorkspaceAsAgents(here, workspace, Lab, { name, input }, ctx);
 					const robot = (await livingIn(lab, RobotKind.name, ctx)) as RobotId;
-					const speech = (await livingIn(lab, SpeechKind.name, ctx)) as SpeechId;
-					// The token goes through the service's own method: a make's input is written down, never a secret.
-					if (token !== undefined) await (await getThingWith(SpeechKind, speech, "manage", ctx)).setToken({ token }, ctx);
-					return { workspace: lab, robot, speech };
+					return { workspace: lab, robot };
 				}, context),
 			),
 	});
@@ -232,51 +204,13 @@ const configure = defineTool({
 const voices = defineTool({
 	name: agentTool(RobotKind.name, "voices"),
 	description:
-		"The voices of a robot's speech service, by engine (each with the languages it speaks), and the service's " +
-		"default; null when the service doesn't answer (no token yet, or a wrong one). Needs Admin at the lab.",
+		"The voices a robot can have, those of the Speech service that applies at its lab (with the languages they speak), " +
+		"and the default; null while voice isn't set up on this Pi. Needs Admin at the lab.",
 	parameters: obj(Robot),
 	structuredOutputSchema: union([Voices, nul()]),
 	replay: "safe",
 	execute: async ({ robot }, _api, context) =>
 		answered(await chord(async (ctx) => (await getThingWith(RobotKind, robot, "configure", ctx)).voices({}, ctx), context)),
-});
-
-/** demo__gamelab__speech__read: a speech service's address and whether its token is set. */
-const speechRead = defineTool({
-	name: agentTool(SpeechKind.name, "read"),
-	description: `A lab's speech service (${SPEECH_FROM}): its address, and whether its token is set. Answers \`{ url, tokenSet }\`.`,
-	parameters: obj({ speech: SpeechId }),
-	structuredOutputSchema: obj({ url: str(), tokenSet: bool() }),
-	replay: "safe",
-	execute: async ({ speech }, _api, context) =>
-		answered(
-			await chord(async (ctx) => {
-				const access = await getThingWith(SpeechKind, speech, "read", ctx);
-				const url = await access.url.watch(ctx);
-				const tokenSet = await access.tokenSet.watch(ctx);
-				await Promise.all([url.stop(), tokenSet.stop()]);
-				return { url: url.value, tokenSet: tokenSet.value };
-			}, context),
-		),
-});
-
-/** demo__gamelab__speech__configure: a speech service's address or token changed. */
-const speechConfigure = defineTool({
-	name: agentTool(SpeechKind.name, "configure"),
-	description:
-		`Changes a lab's speech service (${SPEECH_FROM}): \`url\` its address, \`token\` its token (kept in Pi's ` +
-		"secrets; never shown again); each left out stays. Needs Admin at the lab. Answers `{}`.",
-	parameters: obj({ speech: SpeechId, url: opt(SpeechUrl), token: opt(SpeechToken) }),
-	structuredOutputSchema: obj({}),
-	execute: async ({ speech, url, token }, _api, context) =>
-		answered(
-			await chord(async (ctx) => {
-				const access = await getThingWith(SpeechKind, speech, "manage", ctx);
-				if (url !== undefined) await access.setUrl({ url }, ctx);
-				if (token !== undefined) await access.setToken({ token }, ctx);
-				return {};
-			}, context),
-		),
 });
 
 /** demo__gamelab__robot__list: the child's games, a page at a time. */

@@ -1,9 +1,9 @@
 // The game lab's names, as data every facet imports: the lab workspace kind (`demo.gamelab.lab`, opening with the lab's
 // app), its fixed Robot thing (`demo.gamelab.robot`: the robot's settings, its session, and the games: self-contained
-// HTML pages the robot's agent makes and edits), its fixed Speech service (`demo.gamelab.speech`: the sts-server's
-// address and token, the token in Secrets), the make form's token staging (`SpeechAttempts`: a make's input never
-// holds a secret), the app, and the routes a game and the voice room are reached by; and the three sets the agents get
-// their tools from: Robot tools (a lab is made with its own), Game lab tools and Game lab speech tools (one each in Pi).
+// HTML pages the robot's agent makes and edits), the app, and the routes a game and the voice room are reached by; and
+// the two sets the agents get their tools from: Robot tools (a lab is made with its own) and Game lab tools (one each
+// in Pi). The robot speaks and hears through the Speech service that applies at its lab, the voice plugin's
+// (`badlogic-voice`).
 
 import {
 	admin,
@@ -21,7 +21,6 @@ import {
 	obj,
 	opt,
 	participant,
-	Server,
 	SessionId,
 	type Static,
 	str,
@@ -57,14 +56,11 @@ export const ERRORS_MAX = 20;
 /** One error line a game reported. */
 export const ErrorLine = str({ max: 2000 });
 
-/** A speech service's address. */
-export const SpeechUrl = str({ min: 1, max: 500, pattern: "^https?://" });
-
-/** A speech service's token, as a person or an agent enters it (kept in Secrets, never in a make's input). */
-export const SpeechToken = str({ min: 1, max: 4096 });
-
 /** A robot's name. */
 export const RobotName = str({ min: 1, max: 40 });
+
+/** The one engine there is: a robot's voice names it, as when labs had speech servers with several. */
+export const ENGINE = "supertonic";
 
 /** A voice of the speech service: its engine, a voice id of it, and the speed. */
 export const VoiceChoice = obj({
@@ -122,8 +118,8 @@ export const LabApp = gamelabPlugin.app("app");
 
 /**
  * A game lab: opens with its app; made with its Robot (its settings from the input, the rest the defaults), its Robot
- * rules, its own Robot tools (the games' alone: `LAB_ROBOT_TOOLS_OFF`), its coding tools off and its Speech service (the address given or `DEFAULT_SPEECH_URL`; the token staged as
- * `speechAttempt` by the make form, else set later); its session after. Agents make one at Admin: it shapes the
+ * rules, its own Robot tools (the games' alone: `LAB_ROBOT_TOOLS_OFF`), its coding tools off, and, only where no Speech
+ * service (the voice plugin's) applies, one of its own; its session after. Agents make one at Admin: it shapes the
  * robot's agent.
  */
 export const Lab = gamelabPlugin.workspace("lab", {
@@ -137,9 +133,6 @@ export const Lab = gamelabPlugin.workspace("lab", {
 		robot: opt(RobotName),
 		voice: opt(union([VoiceChoice, nul()])),
 		sources: opt(arr(SourceHost, { max: SOURCES_MAX })),
-		speechUrl: opt(SpeechUrl),
-		/** The make form's token, staged (`SpeechAttempts`): its handle, redeemed once by the Speech service's make. */
-		speechAttempt: opt(str({ min: 1, max: 100 })),
 	}),
 	showsThings: true,
 });
@@ -240,31 +233,15 @@ export type RobotId = IdOf<typeof RobotKind>;
 export const RobotId = str<RobotId>();
 
 /**
- * A lab's speech service (sts-server), made with the lab, fixed: its address and whether its token is set (the token
- * never leaves the server).
+ * The speech service each lab had of its own (an sts-server's address and token) until the robot took the one that
+ * applies at its lab, the voice plugin's (`SpeechKind` of `badlogic-voice`). A lab was made with it fixed, and Pi Roam
+ * deletes no fixed thing, so the kind stays, in a version with nothing in it: no member and no tick, so it is given to
+ * nobody and nobody sees it. `retired.ts` drops what they stored. No new one is made.
  */
-export const SpeechKind = gamelabPlugin.thing("speech", {
-	version: 1,
-	placeAtLeast: { people: editor, agents: admin },
-	state: { url: str(), tokenSet: bool() },
-	methods: {
-		setUrl: method(obj({ url: SpeechUrl })),
-		/** Replaces the token (kept in Secrets). */
-		setToken: method(obj({ token: SpeechToken })),
-		/** The service's voices, null when it doesn't answer. */
-		listVoices: method(obj({}), union([Voices, nul()])),
-	},
-	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["url", "tokenSet"], atLeast: viewer },
-		manage: { label: messages.message("tickManage"), gives: ["read", "setUrl", "setToken", "listVoices"], atLeast: admin },
-	},
-	/** `attempt`: a token the make form staged (`SpeechAttempts`); none: made without a token. */
-	input: obj({ url: SpeechUrl, attempt: opt(str({ min: 1, max: 100 })) }),
-});
+export const RetiredSpeechKind = gamelabPlugin.thing("speech", { version: 2, ticks: {} });
 
-export type SpeechId = IdOf<typeof SpeechKind>;
-
-export const SpeechId = str<SpeechId>();
+/** The set of agents' tools over them, seeded in Pi: retired the same way. */
+export const RetiredToolsKind = gamelabPlugin.thing("speech-tools", { version: 2, ticks: {} });
 
 /**
  * The switches of the agents' tools over a lab's robot, in the order Settings shows them: the games', then the robot's
@@ -304,37 +281,15 @@ export const LAB_SWITCHES = ["make"] as const;
 /** The game lab tools: whether a place's agents set labs up. */
 export const LabToolsKind = gamelabPlugin.thing("lab-tools", toolSwitches(LAB_SWITCHES, "Game lab tools"));
 
-/** The switches of the agents' tools over a lab's speech service (`demo__gamelab__speech__read`). */
-export const SPEECH_SWITCHES = ["read", "configure"] as const;
-
-/** The game lab speech tools: which of the tools over a lab's speech service a place's agents have. */
-export const SpeechToolsKind = gamelabPlugin.thing("speech-tools", toolSwitches(SPEECH_SWITCHES, "Game lab speech tools"));
-
-/** The address a new speech service starts with (Mario: prefilled, editable). */
-export const DEFAULT_SPEECH_URL = "https://voice.mariozechner.at";
-
-/**
- * The make form's token staging: `stage` keeps a token in the server's memory a short while for the person who staged
- * it and answers a handle, which the lab's make redeems once (its Speech service's). A make's input is written down, so
- * it never holds the token itself.
- */
-export const SpeechAttempts = gamelabPlugin.remote("speech-attempts", {
-	version: 1,
-	params: {},
-	hostAddress: () => Server(),
-	admission: obj({}),
-	methods: { stage: method(obj({ token: SpeechToken }), obj({ attempt: str() })) },
-});
-
 /** `GET <GAME_PATH>/<workspace>/<lab>/<game>`: a game's page, sandboxed. */
 export const GAME_PATH = gamelabPlugin.route("game");
 
-/** `WS <ROOM_PATH>/<workspace>/<lab>`: the lab's voice room, bridged to the speech service's `/room`. */
+/** `WS <ROOM_PATH>/<workspace>/<lab>`: the lab's voice room, bridged to the room of the speech service that applies there. */
 export const ROOM_PATH = gamelabPlugin.route("room");
 
 /**
- * `GET <SAMPLE_PATH>/<workspace>/<robot|speech>/<thing>?engine&voice&speed&language`: a short sample of a voice as
- * audio/wav, for a reader who configures the robot (Configure) or manages the speech service (Manage).
+ * `GET <SAMPLE_PATH>/<workspace>/<robot>?voice&speed&language`: a short sample of a voice as audio/wav, for a reader who
+ * configures the robot (Configure).
  */
 export const SAMPLE_PATH = gamelabPlugin.route("sample");
 

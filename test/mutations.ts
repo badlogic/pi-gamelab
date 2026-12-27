@@ -112,14 +112,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "✖ loads an open game again when the robot changes it",
 	},
 	{
-		rule: "a token the server refuses to stage is the make form's line, never a form waiting for good (ERNDL-1789)",
-		file: "speech-parts.tsx",
-		find: 'if (staging.kind === "failed") return { kind: "missing", line: staging.error };',
-		replace: 'if (staging.kind === "failed") return { kind: "waiting" };',
-		tests: ["test/lab-make.test.tsx"],
-		fails: "the refusal is the form's line",
-	},
-	{
 		rule: "a refused game address shows its words in the frame's place (ERNDL-1789)",
 		file: "game-frame.tsx",
 		find: 'if (page.kind === "failed") return <ErrorLine text={page.error} />;',
@@ -134,15 +126,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const { run: overlap } = useAction(play);\n\tconst show",
 		tests: ["test/kid-view.test.tsx"],
 		fails: "the second pick went while the first was out",
-	},
-	{
-		rule: "a staging's answer shows only for the request asked now, not an earlier one of the same token (ERNDL-1789)",
-		file: "speech-parts.tsx",
-		find: "return request !== undefined && staged?.request === request ? staged.staging : WAITING;",
-		replace:
-			"return request !== undefined && staged !== undefined && (staged.request as typeof request).token === request.token ? staged.staging : WAITING;",
-		tests: ["test/lab-make.test.tsx"],
-		fails: "the earlier answer for x never shows",
 	},
 	{
 		rule: "the robot shows the latest pick asked, not the last one to finish checking its game (ERNDL-1789)",

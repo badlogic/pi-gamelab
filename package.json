@@ -6,6 +6,9 @@
 	"exports": {
 		"./contract": "./contract.ts"
 	},
+	"dependencies": {
+		"badlogic-voice": "github:badlogic/pi-roam-voice#9d039e2"
+	},
 	"peerDependencies": {
 		"@earendil-works/pi-roam": "^1.10.0"
 	},

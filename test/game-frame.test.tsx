@@ -1,6 +1,6 @@
 // A game's frame on page stand-ins (`game-frame.tsx`): a refused address shows its words in the frame's place, never a
 // blank player; and the robot stays held while its address is out, past the frame's end. The robot here is a snapshot
-// of a held stand-in object (`SpeechAttempts`, the lab's own) with the frame's two methods: the frame's action names it
+// of a held stand-in object (`HeldStandIn`) with the frame's two methods: the frame's action names it
 // (`Player` is `Owned`). Run with `node --conditions=source --import @earendil-works/pi-roam/v1/testing/page --test
 // test/game-frame.test.tsx`.
 import assert from "node:assert/strict";
@@ -10,14 +10,15 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/test
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useMemo } from "react";
-import { type GameId, SpeechAttempts } from "../contract.ts";
+import type { GameId } from "../contract.ts";
 import { GameFrame } from "../game-frame.tsx";
 import { PLACES_TREE, pastLinger, released } from "./past-linger.tsx";
+import { HeldStandIn } from "./stand-in.ts";
 
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/** A page serving the lab's staging object, whose snapshot the frame's robot is. */
+/** A page serving a stand-in object, whose snapshot the frame's robot is. */
 function opened(): Promise<PageStandIns> {
 	return pageStandIns(
 		{
@@ -26,7 +27,7 @@ function opened(): Promise<PageStandIns> {
 			serve: [
 				{
 					serve: (host) =>
-						host.serve(SpeechAttempts, () => ({ stage: async () => ({ attempt: "a" }) }), {
+						host.serve(HeldStandIn, () => ({ stage: async () => ({ attempt: "a" }) }), {
 							admit: () => constant(allow({})),
 						}),
 				},
@@ -38,7 +39,7 @@ function opened(): Promise<PageStandIns> {
 
 /** The frame over a robot whose address `gameUrl` answers: a snapshot of the held object with the frame's methods. */
 function Framed({ gameUrl }: { readonly gameUrl: () => Promise<{ url: string }> }) {
-	const hold = useHeld(SpeechAttempts, {}, []);
+	const hold = useHeld(HeldStandIn, {}, []);
 	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
 	const player = useMemo(() => plain && { ...plain, gameUrl, reportErrors: async () => null }, [plain, gameUrl]);
 	return player === undefined ? null : <GameFrame game={"g" as GameId} player={player} revision={1} title="Game" />;
@@ -79,7 +80,7 @@ describe("a game's frame", () => {
 		await waitFor(() => assert.equal(asked, 2, "the address asked, again by StrictMode's replayed mount"));
 		// The frame gone, then more places let go than may linger: a robot nothing kept would be released now.
 		await pastLinger(page);
-		assert.equal(released(page, SpeechAttempts.name), false, "the robot held while its address is out");
+		assert.equal(released(page, HeldStandIn.name), false, "the robot held while its address is out");
 		address.resolve({ url: "about:blank" });
 		assert.deepEqual(page.errors, []);
 	});

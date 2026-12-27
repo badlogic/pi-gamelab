@@ -1,7 +1,7 @@
 // The game lab's store on the server (`LabStore`): one row per robot (its lab, its session, its settings, the game
 // on the child's screen, the model its session starts with), one row per game (its page, the page before its last
-// change, whether the child sees it, the errors it reported), and one row per speech service (its address and its
-// token's handle in Secrets). Keyed by the things' ids (the things themselves are the things layer's). Server code of
+// change, whether the child sees it, the errors it reported). The rows of labs' own speech services, which there are
+// no more, are only dropped. Keyed by the things' ids (the things themselves are the things layer's). Server code of
 // this plugin only: it checks no caller (the things layer admits them).
 
 import {
@@ -69,12 +69,13 @@ function refused(text: string) {
 }
 
 export const LabStore = gamelabPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		robots: queries(StoredRobot, { one: obj({ robot: RobotId }), inWorkspace: obj({ workspace: WorkspaceId }) }),
 		games: queries(StoredGame, { ofRobot: obj({ robot: RobotId }), before: obj({ robot: RobotId, before: EpochMs }) }),
-		speeches: queries(StoredSpeech, { one: obj({ speech: str() }), inWorkspace: obj({ workspace: WorkspaceId }) }),
+		/** What the retired speech services kept, until it is dropped (`retired.ts`). */
+		speeches: queries(StoredSpeech, { all: obj({}) }),
 		putRobot: method(
 			obj({ robot: RobotId, workspace: WorkspaceId, settings: LabSettings, startModel: ModelChoiceOrNull }),
 		),
@@ -98,8 +99,6 @@ export const LabStore = gamelabPlugin.local("store", {
 		addErrors: method(obj({ robot: RobotId, game: GameId, errors: arr(ErrorLine) })),
 		errors: method(obj({ robot: RobotId, game: GameId }), arr(str())),
 		clearErrors: method(obj({ robot: RobotId, game: GameId })),
-		putSpeech: method(obj({ speech: str(), workspace: WorkspaceId, url: str(), token: str() })),
-		setSpeech: method(obj({ speech: str(), url: union([str(), nul()]), token: union([str(), nul()]) })),
 		clearSpeech: method(obj({ speech: str() })),
 	},
 });
@@ -140,7 +139,7 @@ const Games = gamelabPlugin.table("games", {
 	indexes: { by_time: ["robot", "updatedAt"] },
 });
 
-/** One row per speech service. Index `by_workspace`: the one at a place. */
+/** One row per speech service a lab had of its own: nothing writes it any more, `retired.ts` empties it. */
 const Speeches = gamelabPlugin.table("speeches", {
 	version: 1,
 	columns: { speech: str(), workspace: WorkspaceId, url: str(), token: str() },
@@ -231,11 +230,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					reads: ["speech", "workspace", "url", "token"],
 				},
 				{
-					// The key.
-					one: ({ speech }: { speech: string }) => query(Speeches).where((row) => eq(row.speech, speech)),
-					// Index `by_workspace`.
-					inWorkspace: ({ workspace }: { workspace: WorkspaceId }) =>
-						query(Speeches).where((row) => eq(row.workspace, workspace)),
+					all: (_args: Record<string, never>) => query(Speeches),
 				},
 			),
 			putRobot: ({ robot, workspace, settings, startModel }, ctx) =>
@@ -369,18 +364,6 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					if ((await tx.get(games, { robot, game })) !== undefined)
 						tx.update(games, { robot, game }, { errors: { lines: [] } });
-					return null;
-				}, ctx),
-			putSpeech: ({ speech, workspace, url, token }, ctx) =>
-				self.tx(async (tx) => {
-					tx.put(speeches, { speech, workspace, url, token });
-					return null;
-				}, ctx),
-			setSpeech: ({ speech, url, token }, ctx) =>
-				self.tx(async (tx) => {
-					const row = await tx.get(speeches, { speech });
-					if (row === undefined) throw refused(`no speech service ${speech}`);
-					tx.update(speeches, { speech }, { url: url ?? row.url, token: token ?? row.token });
 					return null;
 				}, ctx),
 			clearSpeech: ({ speech }, ctx) =>

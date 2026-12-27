@@ -1,12 +1,12 @@
 // The child's microphone button (`kid-view.tsx`): off, no sound leaves the page and the robot says so; on, it does
-// again. The robot is a snapshot of a held object of the lab's (`SpeechAttempts`) with the one call the screen makes;
+// again. The robot is a snapshot of a held object of Pi's (`MyMarks`) with the one call the screen makes;
 // the microphone and the voice room are stand-ins.
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { MyMarks } from "@earendil-works/pi-roam/v1";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { useMemo } from "react";
-import { SpeechAttempts } from "../contract.ts";
 import { KidView } from "../kid-view.tsx";
 import type { Play, RobotHeld } from "../robot-held.ts";
 
@@ -18,7 +18,7 @@ const HELD = {
 } as unknown as RobotHeld;
 
 function Screen() {
-	const hold = useHeld(SpeechAttempts, {}, []);
+	const hold = useHeld(MyMarks, {}, []);
 	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
 	// The screen asks this robot for its room's address only; the rest of Play is never reached.
 	const play = useMemo(() => plain && ({ ...plain, voiceUrl: async () => ({ url: ROOM }) } as unknown as Play), [plain]);

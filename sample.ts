@@ -1,15 +1,14 @@
-// A voice's sample on the server: `GET <SAMPLE_PATH>/<workspace>/<robot|speech>/<thing>?engine&voice&speed&language`
-// answers a short sentence in that voice as audio/wav, synthesized by the speech service (`POST /speak`, its token from
-// Secrets, never on the page) for a reader who configures the robot (Configure: a parent) or manages the speech
-// service (Manage: an Admin of the lab); the child, who has neither, gets 403. Samples are kept in memory per service, voice,
-// speed and text (at most `KEPT` of them, the least recently played going first), so a voice tried again costs nothing.
+// A voice's sample on the server: `GET <SAMPLE_PATH>/<workspace>/<robot>?voice&speed&language` answers a short sentence
+// in that voice as audio/wav, spoken by the Speech service that applies at the lab (`speech.ts`) for a reader who
+// configures the robot (Configure: a parent); the child, who doesn't, gets 403. Samples are kept in memory per service,
+// voice, speed and text (at most `KEPT` of them, the least recently played going first), so a voice tried again costs
+// nothing.
 
 import { type Ctx, checkValue, contribute, WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRequest, type HttpResponse } from "@earendil-works/pi-roam/v1/server";
-import { Language, RobotKind, SAMPLE_PATH, SAMPLE_TEXT, SpeechKind, VoiceChoice } from "./contract.ts";
+import { ENGINE, Language, RobotKind, SAMPLE_PATH, SAMPLE_TEXT, VoiceChoice } from "./contract.ts";
 import { gamelabPlugin } from "./plugin.ts";
-import { type SpeechRow, speechAt, withToken } from "./speech.ts";
-import { LabStore } from "./store.ts";
+import { speechAt } from "./speech.ts";
 
 /** The most samples kept: a few dozen voices at a few speeds, about 150 KB each. */
 const KEPT = 64;
@@ -20,7 +19,7 @@ export function serveSamples(host: Parameters<typeof contribute>[0]): void {
 		const kept = new Map<string, Uint8Array>();
 		self.contribute(Http, {
 			routes: {
-				[`GET ${SAMPLE_PATH}/:workspace/:kind/:thing`]: {
+				[`GET ${SAMPLE_PATH}/:workspace/:robot`]: {
 					handler: (request, ctx) => sample(request, ctx, kept),
 				},
 			},
@@ -29,9 +28,9 @@ export function serveSamples(host: Parameters<typeof contribute>[0]): void {
 }
 
 async function sample(request: HttpRequest, ctx: Ctx, kept: Map<string, Uint8Array>): Promise<HttpResponse> {
-	const { workspace, kind, thing } = request.params;
+	const { workspace, robot } = request.params;
 	const choice = {
-		engine: request.query.get("engine") ?? "",
+		engine: ENGINE,
 		voice: request.query.get("voice") ?? "",
 		speed: Number(request.query.get("speed") ?? "1"),
 	};
@@ -39,17 +38,18 @@ async function sample(request: HttpRequest, ctx: Ctx, kept: Map<string, Uint8Arr
 	if (
 		checkValue(WorkspaceId, workspace) !== undefined ||
 		checkValue(VoiceChoice, choice) !== undefined ||
-		checkValue(Language, language) !== undefined ||
-		(kind !== "robot" && kind !== "speech")
+		checkValue(Language, language) !== undefined
 	)
 		return { kind: "error", status: 400 };
-	const speech = await allowed(ctx, workspace as WorkspaceId, kind, thing ?? "");
-	if (speech === undefined) return { kind: "error", status: 403 };
+	if (!(await configures(ctx, workspace as WorkspaceId, robot ?? ""))) return { kind: "error", status: 403 };
+	const speech = await speechAt(workspace as WorkspaceId, ctx);
+	if (speech === undefined) return { kind: "error", status: 503 };
 	const text = SAMPLE_TEXT[language] ?? SAMPLE_TEXT.en!;
-	const key = JSON.stringify([speech.speech, speech.url, choice.engine, choice.voice, choice.speed, language, text]);
+	const { voice, speed } = choice;
+	const key = JSON.stringify([speech.speech, voice, speed, language, text]);
 	let audio = kept.get(key);
 	if (audio === undefined) {
-		const answer = await withToken(speech, ctx, (token) => synthesize(speech, token, choice, language, text));
+		const answer = await speech.door.speak(speech.speech, { text, voice, speed, language }, ctx);
 		if (answer === undefined) return { kind: "error", status: 502 };
 		audio = answer;
 		kept.set(key, audio);
@@ -72,39 +72,11 @@ async function sample(request: HttpRequest, ctx: Ctx, kept: Map<string, Uint8Arr
 	};
 }
 
-/** The speech service a reader may sample from `thing` (a robot they configure, a service they manage); else none. */
-async function allowed(ctx: Ctx, workspace: WorkspaceId, kind: string, thing: string): Promise<SpeechRow | undefined> {
+/** Whether the request's person configures robot `robot` of lab `workspace`. */
+async function configures(ctx: Ctx, workspace: WorkspaceId, robot: string): Promise<boolean> {
 	try {
-		if (kind === "robot") {
-			const ref = await ctx.get(RobotKind.contract, { workspace, thing: thing as never });
-			return withTicks(ref, "configure") === undefined ? undefined : await speechAt(workspace, ctx);
-		}
-		const ref = await ctx.get(SpeechKind.contract, { workspace, thing: thing as never });
-		if (withTicks(ref, "manage") === undefined) return undefined;
-		const row = (await (await ctx.get(LabStore, {})).speeches.one.page({ speech: thing }, 1, ctx)).items[0];
-		return row === undefined || row.token === "" ? undefined : row;
+		return withTicks(await ctx.get(RobotKind.contract, { workspace, thing: robot as never }), "configure") !== undefined;
 	} catch {
-		return undefined;
+		return false;
 	}
-}
-
-/** The service's `POST /speak` of `text`: the WAV's bytes, none when it refuses. */
-async function synthesize(
-	speech: SpeechRow,
-	token: string,
-	choice: { engine: string; voice: string; speed: number },
-	language: string,
-	text: string,
-): Promise<Uint8Array | undefined> {
-	const ask = (withLanguage: boolean) =>
-		fetch(`${speech.url}/speak`, {
-			method: "POST",
-			headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-			body: JSON.stringify({ text, ...choice, ...(withLanguage ? { language } : {}) }),
-			signal: AbortSignal.timeout(30_000),
-		});
-	let reply = await ask(true);
-	// An engine without the language (English-only voices) says it in its own.
-	if (reply.status === 400) reply = await ask(false);
-	return reply.ok ? new Uint8Array(await reply.arrayBuffer()) : undefined;
 }

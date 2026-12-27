@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type Ctx, type Reference, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -22,8 +21,8 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { Lab, RobotKind } from "../contract.ts";
 import { LabStore } from "../store.ts";
+import { LAB, VOICE } from "./plugin-copy.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** Where the lab is, made on the page's server before it signs in. */
 let at: { pi: WorkspaceId; lab: WorkspaceId } | undefined;
@@ -68,7 +67,7 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 		["desktop", DESKTOP],
 	] as [string, Viewport][]) {
 		it(`shows the child the robot alone, no chrome (${width})`, async () => {
-			const page = await openPage({ plugins: [ROOT], as: signedIn("child"), viewport }, context);
+			const page = await openPage({ plugins: [LAB, VOICE], as: signedIn("child"), viewport }, context);
 			try {
 				await page.open(`/w/${at!.pi}/${at!.lab}`);
 				await page.browser.wait(`document.querySelector("[data-kid] [data-face]") !== null`);
@@ -81,7 +80,7 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`shows the parent the chrome, the transcript and the games; View as child hides the chrome (${width})`, async () => {
-			const page = await openPage({ plugins: [ROOT], as: signedIn("parent"), viewport }, context);
+			const page = await openPage({ plugins: [LAB, VOICE], as: signedIn("parent"), viewport }, context);
 			try {
 				await page.open(`/w/${at!.pi}/${at!.lab}`);
 				await page.browser.wait(`document.querySelector("[data-parent]") !== null && (${CHROME})`);
@@ -98,7 +97,7 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("loads an open game again when the robot changes it, on the child's screen (phone)", async () => {
-		const page = await openPage({ plugins: [ROOT], as: signedIn("parent"), viewport: PHONE }, context);
+		const page = await openPage({ plugins: [LAB, VOICE], as: signedIn("parent"), viewport: PHONE }, context);
 		try {
 			const mario = page.as;
 			const robot = await page.server.host.root(
@@ -138,7 +137,7 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 		["desktop", DESKTOP],
 	] as [string, Viewport][]) {
 		it(`steps through Settings, View as child, the tabs and a game, Back undoing each (${width})`, async () => {
-			const page = await openPage({ plugins: [ROOT], as: signedIn("parent"), viewport }, context);
+			const page = await openPage({ plugins: [LAB, VOICE], as: signedIn("parent"), viewport }, context);
 			try {
 				const { browser } = page;
 				const lab = `/w/${at!.pi}/${at!.lab}`;
@@ -241,7 +240,7 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("says what the child's screen shows, and Show the robot and the sheet's Hidden change it (desktop)", async () => {
-		const page = await openPage({ plugins: [ROOT], as: signedIn("parent"), viewport: DESKTOP }, context);
+		const page = await openPage({ plugins: [LAB, VOICE], as: signedIn("parent"), viewport: DESKTOP }, context);
 		try {
 			const { browser } = page;
 			const robot = await page.server.host.root(
@@ -267,8 +266,33 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("tells the child and a parent who is no admin that voice isn't set up, and gives the way to it to an admin (phone)", async () => {
+		const child = await openPage({ plugins: [LAB, VOICE], as: signedIn("child"), viewport: PHONE }, context);
+		try {
+			await child.open(`/w/${at!.pi}/${at!.lab}`);
+			// Voice was never set up on this Pi: the robot says so in the lab's language, once it was tapped awake.
+			await child.browser.wait(`document.querySelector("[data-kid] [data-face]") !== null`);
+			await child.browser.screenshot(join(SHOTS, "gamelab-child-no-voice.png"));
+		} finally {
+			await child.close(context);
+		}
+		const parent = await openPage({ plugins: [LAB, VOICE], as: signedIn("parent"), viewport: PHONE }, context);
+		try {
+			await parent.open(`/w/${at!.pi}/${at!.lab}/-/~robot`);
+			await parent.browser.wait(`document.querySelector('[data-lab-speech]') !== null`);
+			await parent.browser.screenshot(join(SHOTS, "gamelab-robot-no-voice.png"));
+			assert.match(
+				await parent.browser.evaluate<string>(`document.querySelector("[data-robot-panel]").innerText`),
+				/An admin of this Pi can set voice up/,
+			);
+			assert.equal(await parent.browser.evaluate(`document.querySelector("[data-lab-speech-set-up]") === null`), true);
+		} finally {
+			await parent.close(context);
+		}
+	});
+
 	it("lists the labs in Pi at home, each a link to its lab, with New game lab (phone)", async () => {
-		const page = await openPage({ plugins: [ROOT], as: signedIn("parent"), viewport: PHONE }, context);
+		const page = await openPage({ plugins: [LAB, VOICE], as: signedIn("parent"), viewport: PHONE }, context);
 		try {
 			const { browser } = page;
 			await page.open("/?app=demo.gamelab.app");

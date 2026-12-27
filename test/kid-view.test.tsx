@@ -1,7 +1,7 @@
 // The child's screen on page stand-ins (`kid-view.tsx`): a game picked while the last pick is still out goes too (the
 // picks overlap, as each tap did before), in the order picked; the robot shows the latest one asked (its `show`,
 // `server.ts`). The voice room's address keeps the robot held while it is out, past the screen's end. The robot here is
-// a snapshot of a held stand-in object (`SpeechAttempts`, the lab's own) with the calls a case answers. Run with
+// a snapshot of a held stand-in object (`HeldStandIn`) with the calls a case answers. Run with
 // `node --conditions=source --import @earendil-works/pi-roam/v1/testing/page --test test/kid-view.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -10,10 +10,11 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/test
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useMemo } from "react";
-import { type GameId, SpeechAttempts } from "../contract.ts";
+import type { GameId } from "../contract.ts";
 import { KidView } from "../kid-view.tsx";
 import type { Play, RobotHeld } from "../robot-held.ts";
 import { PLACES_TREE, pastLinger, released } from "./past-linger.tsx";
+import { HeldStandIn } from "./stand-in.ts";
 
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
@@ -30,14 +31,14 @@ const HELD = {
 
 /** The screen over a robot answering `calls`: a snapshot of the held object with them (one object per case). */
 function Screen({ calls }: { readonly calls: Partial<Pick<Play, "show" | "voiceUrl">> }) {
-	const hold = useHeld(SpeechAttempts, {}, []);
+	const hold = useHeld(HeldStandIn, {}, []);
 	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
 	// The screen calls only what a case answers; the rest of Play is never reached here.
 	const play = useMemo(() => plain && ({ ...plain, ...calls } as unknown as Play), [plain, calls]);
 	return play === undefined ? null : <KidView held={HELD} play={play} />;
 }
 
-/** A page serving the lab's staging object, whose snapshot the screen's robot is, over the places `pastLinger` holds. */
+/** A page serving a stand-in object, whose snapshot the screen's robot is, over the places `pastLinger` holds. */
 async function opened(): Promise<PageStandIns> {
 	const opening = await pageStandIns(
 		{
@@ -46,7 +47,7 @@ async function opened(): Promise<PageStandIns> {
 			serve: [
 				{
 					serve: (host) =>
-						host.serve(SpeechAttempts, () => ({ stage: async () => ({ attempt: "a" }) }), {
+						host.serve(HeldStandIn, () => ({ stage: async () => ({ attempt: "a" }) }), {
 							admit: () => constant(allow({})),
 						}),
 				},
@@ -101,7 +102,7 @@ describe("the child's screen", () => {
 		// The screen gone (the voice stopped), then more places let go than may linger: a robot nothing kept would be
 		// released now.
 		await pastLinger(page);
-		assert.equal(released(page, SpeechAttempts.name), false, "the robot held while its room's address is out");
+		assert.equal(released(page, HeldStandIn.name), false, "the robot held while its room's address is out");
 		address.resolve({ url: "/room" });
 		assert.deepEqual(page.errors, []);
 	});

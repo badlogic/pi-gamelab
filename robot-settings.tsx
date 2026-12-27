@@ -52,7 +52,7 @@ export function RobotSettings({
 	readOnly,
 }: ThingSettingsProps<typeof RobotKind, typeof SETTINGS_READ>) {
 	const configure = readOnly ? undefined : held.can.configure;
-	return <Rows configure={configure} from={{ workspace, kind: "robot", thing }} held={held} />;
+	return <Rows configure={configure} from={{ workspace, robot: thing }} held={held} />;
 }
 
 /** The robot's voice sheet. */
@@ -63,7 +63,8 @@ function voiceName(voices: Voices, choice: VoiceChoice | null): string | undefin
 	if (choice === null) return undefined;
 	const engine = voices.engines.find((each) => each.id === choice.engine);
 	const voice = engine?.voices.find((each) => each.id === choice.voice);
-	return engine === undefined || voice === undefined ? `${choice.engine} · ${choice.voice}` : `${engine.name} · ${voice.name}`;
+	// One of an older speech server's: the robot speaks in the default voice.
+	return voice?.name;
 }
 
 

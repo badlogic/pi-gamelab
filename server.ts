@@ -1,11 +1,10 @@
 // The game lab on the server: its store; the lab workspace kind (opening with the lab's app, made with its Robot, its
-// Robot rules, its own Robot tools, its coding tools switched off and its Speech service; its robot session made right
-// after); the three sets of agents' tools; the Robot
-// kind (settings, games, the game on the child's screen, single-use addresses of a game's page and of the voice room);
-// the Speech service kind (its token in Secrets; the make form's staged by `SpeechAttempts`, so no make input holds
-// it); the game route (a game's
-// page in an opaque-origin sandbox: libraries from the lab's allowed hosts, nothing sent anywhere); the voice room
-// (`voice.ts`); and the page's CSP allowing same-origin frames.
+// Robot rules, its own Robot tools, its coding tools switched off and, where none applies, a Speech service; its robot
+// session made right after); the two sets of agents' tools; the Robot kind (settings, games, the game on the child's
+// screen, single-use addresses of a game's page and of the voice room); the voice plugin's speech (`speech.ts`); what
+// labs' own speech services left (`retired.ts`); the game route (a game's page in an opaque-origin sandbox: libraries
+// from the lab's allowed hosts, nothing sent anywhere); the voice room (`voice.ts`); and the page's CSP allowing
+// same-origin frames.
 
 import {
 	allow,
@@ -25,6 +24,7 @@ import {
 	type ThingId,
 	SessionId,
 	ThingsList,
+	until,
 	Workspace,
 	WorkspaceId,
 	withTicks,
@@ -38,16 +38,16 @@ import {
 	type HttpRequest,
 	type HttpResponse,
 	makeWorkspace,
+	OneThing,
 	Things,
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
-import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import { SpeechKind } from "badlogic-voice/contract";
 import {
 	DEFAULT_SOURCES,
-	DEFAULT_SPEECH_URL,
 	GAME_MESSAGE,
 	GAME_PATH,
 	GameId,
@@ -63,27 +63,17 @@ import {
 	RobotId,
 	RobotKind,
 	RobotToolsKind,
-	SPEECH_SWITCHES,
-	SpeechAttempts,
-	SpeechKind,
-	SpeechToolsKind,
-	type Voices,
 } from "./contract.ts";
 import { GAMEPAD_KEYS } from "./gamepad.ts";
 import { gamelabPlugin } from "./plugin.ts";
 import { LabStore, serveStore } from "./store.ts";
-import { fetchVoices, speechAt } from "./speech.ts";
+import { serveRetired } from "./retired.ts";
+import { serveSpeech, speechAt, speechDoor } from "./speech.ts";
 import { serveSamples } from "./sample.ts";
 import { serveVoice } from "./voice.ts";
 
 /** A page of games for the agent's list. */
 const GAMES_PAGE = 50;
-
-/** How long a staged token waits for its make or `setToken`. */
-const STAGED_MS = 10 * 60_000;
-
-/** A token a person staged, for them alone, until it is taken or expires. */
-type Staged = { readonly person: string; readonly token: string; readonly expiresAt: number };
 
 /** The robot's rules a new lab starts with: the parent's to edit (the prompt plugin's instructions, "Robot rules"). */
 const ROBOT_RULES = `You talk with a child. Be kind, patient and encouraging, and keep everything suitable for a young child.
@@ -94,41 +84,16 @@ const ROBOT_RULES = `You talk with a child. Be kind, patient and encouraging, an
 /** The switches off, per thing of each set of agents' tools. */
 const RobotSwitches = gamelabPlugin.thingValue(RobotToolsKind, "robot-switches", switchesValue(ROBOT_SWITCHES));
 const LabSwitches = gamelabPlugin.thingValue(LabToolsKind, "lab-switches", switchesValue(LAB_SWITCHES));
-const SpeechSwitches = gamelabPlugin.thingValue(SpeechToolsKind, "speech-switches", switchesValue(SPEECH_SWITCHES));
 
 export default defineFacet((host) => {
 	serveStore(host);
 	serveToolSwitches(host, RobotToolsKind, ROBOT_SWITCHES, RobotSwitches);
 	serveToolSwitches(host, LabToolsKind, LAB_SWITCHES, LabSwitches);
-	serveToolSwitches(host, SpeechToolsKind, SPEECH_SWITCHES, SpeechSwitches);
-	const staged = new Map<string, Staged>();
-	/** The token staged as `attempt` for `person`, taken now; refused when it isn't theirs or expired. */
-	const take = (attempt: string, person: string | undefined): string => {
-		const found = staged.get(attempt);
-		staged.delete(attempt);
-		if (found === undefined || found.person !== person || found.expiresAt < Date.now())
-			throw invalid("args", "gamelab: the token expired: enter it again");
-		return found.token;
-	};
-
-	host.serve(
-		SpeechAttempts,
-		(_params, principal) => ({
-			stage: async ({ token }) => {
-				const now = Date.now();
-				for (const [key, value] of staged) if (value.expiresAt < now) staged.delete(key);
-				const attempt = crypto.randomUUID();
-				// Admitted for people only (below).
-				const { person } = principal as Extract<PiRoamPrincipal, { kind: "person" }>;
-				staged.set(attempt, { person, token, expiresAt: now + STAGED_MS });
-				return { attempt };
-			},
-		}),
-		{ admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : NOT_PERSON) },
-	);
+	serveSpeech(host);
+	serveRetired(host);
 
 	workspaceServer(host, Lab, {
-		making: async ({ input }) => ({
+		making: async ({ input, parent }, ctx) => ({
 			opensWith: { kind: "app", app: LabApp },
 			things: [
 				{
@@ -145,16 +110,7 @@ export default defineFacet((host) => {
 					},
 					fixed: true,
 				},
-				// The robot's voice: the lab's own service, its token from the make form or set later in its Settings.
-				{
-					kind: SpeechKind,
-					name: "Speech service",
-					input: {
-						url: input.speechUrl ?? DEFAULT_SPEECH_URL,
-						...(input.speechAttempt === undefined ? {} : { attempt: input.speechAttempt }),
-					},
-					fixed: true,
-				},
+				...(await needsSpeech(parent, ctx) ? [{ kind: SpeechKind, name: "Speech service", input: {}, fixed: false } as const] : []),
 				{ kind: InstructionsKind, name: "Robot rules", input: { text: ROBOT_RULES }, fixed: false },
 				// The robot's tools are the lab's own: it makes games also once the lab is closed to things from above.
 				{ kind: RobotToolsKind, name: "Robot tools", input: { disabled: [...LAB_ROBOT_TOOLS_OFF] }, fixed: true },
@@ -296,10 +252,7 @@ export default defineFacet((host) => {
 					await store.removeGame({ robot: thing, game }, ctx);
 					return null;
 				},
-				voices: async (_args, ctx) => {
-					const speech = await speechAt(workspace, ctx);
-					return speech === undefined ? null : await fetchVoices(speech, ctx);
-				},
+				voices: async (_args, ctx) => (await speechAt(workspace, ctx))?.voices ?? null,
 			};
 		},
 		making: async ({ thing, workspace, input }, ctx) => {
@@ -326,48 +279,6 @@ export default defineFacet((host) => {
 		},
 	});
 
-	thingServer(host, SpeechKind, {
-		implement: ({ thing, self }) => {
-			const store = self.get(LabStore, {});
-			const secrets = self.get(Secrets, {});
-			const row = () => self.liveQuery(store.speeches.one, { speech: thing }, { first: 1 });
-			return {
-				url: () => self.derive([row()], ([{ rows }]) => rows[0]?.url ?? ""),
-				tokenSet: () => self.derive([row()], ([{ rows }]) => (rows[0]?.token ?? "") !== ""),
-				setUrl: async ({ url }, ctx) => {
-					await store.setSpeech({ speech: thing, url: url.replace(/\/+$/, ""), token: null }, ctx);
-					return null;
-				},
-				setToken: async ({ token }, ctx) => {
-					const value = new TextEncoder().encode(token);
-					try {
-						const found = (await store.speeches.one.page({ speech: thing }, 1, ctx)).items[0];
-						if (found === undefined) throw invalid("args", `gamelab: no speech service ${thing}`);
-						if (found.token !== "") await secrets.replace({ thing, token: found.token, value }, ctx);
-						else await store.setSpeech({ speech: thing, url: null, token: await secrets.put({ thing, value }, ctx) }, ctx);
-					} finally {
-						value.fill(0);
-					}
-					return null;
-				},
-				listVoices: async (_args, ctx) => {
-					const found = (await store.speeches.one.page({ speech: thing }, 1, ctx)).items[0];
-					return found === undefined ? null : await fetchVoices(found, ctx);
-				},
-			};
-		},
-		making: async ({ thing, workspace, input, by }, ctx) => {
-			const token =
-				input.attempt === undefined
-					? ""
-					: await putStaged(thing, take(input.attempt, by.kind === "person" ? by.person : undefined), ctx);
-			await (await ctx.get(LabStore, {})).putSpeech({ speech: thing, workspace, url: input.url.replace(/\/+$/, ""), token }, ctx);
-		},
-		deleted: async (thing, ctx) => {
-			await (await ctx.get(LabStore, {})).clearSpeech({ speech: thing }, ctx);
-		},
-	});
-
 	contribute(host, gamelabPlugin.id("routes"), (self) => {
 		self.contribute(Http, {
 			routes: {
@@ -381,17 +292,17 @@ export default defineFacet((host) => {
 	serveSamples(host);
 });
 
-/** The staging's refusal of anyone but a person. */
-const NOT_PERSON = deny("gamelab: only a person stages a token");
-
-/** `token` put in Secrets for speech service `thing`: its handle. */
-async function putStaged(thing: ThingId, token: string, ctx: Ctx): Promise<string> {
-	const value = new TextEncoder().encode(token);
-	try {
-		return await (await ctx.get(Secrets, {})).put({ thing, value }, ctx);
-	} finally {
-		value.fill(0);
-	}
+/**
+ * Whether a lab made in `parent` needs a Speech service of its own: none applies there (a place that takes none from
+ * above). None is made without the voice plugin, whose kind it is; once that comes, Global's applies.
+ */
+async function needsSpeech(parent: WorkspaceId, ctx: Ctx): Promise<boolean> {
+	const door = speechDoor();
+	if (door === undefined) return false;
+	// Right after a Pi's first start Global's may still be on its way.
+	const { thing } = await ctx.get(OneThing, { kind: SpeechKind.name });
+	await until(thing, (id) => id !== "", ctx);
+	return (await door.at(parent, ctx)) === undefined;
 }
 
 /** The prompt plugin's AGENTS.md files kind (an override kind; not among `/v1`'s names). */

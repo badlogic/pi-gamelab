@@ -179,6 +179,8 @@ export class VoiceEngine {
 	lastError: { message: string; at: number } | undefined;
 	/** The browser holds the audio back (a suspended AudioContext): a tap on the orb calls `unblock()`. */
 	audioBlocked = false;
+	/** The server said voice isn't set up here (it is asked again, less often). */
+	unset = false;
 
 	readonly #chat: () => VoiceChat | undefined;
 	readonly #settings: () => VoiceSettings;
@@ -664,8 +666,9 @@ export class VoiceEngine {
 			// What the room was saying ends with it (a new socket gets the current utterance in its welcome).
 			this.#cancelSpeech("room disconnected", false, false);
 			// The bridge refusing for want of a speech service (1013, `voice.ts`) says so, and is asked again less often:
-			// it lasts until someone sets the token.
+			// it lasts until someone sets voice up on this Pi.
 			const unset = event.code === UNSET_CODE;
+			this.unset = unset;
 			const code = event.code && event.code !== 1000 && event.code !== 1005 ? ` (${event.code})` : "";
 			const why = event.reason === "" ? "" : `: ${event.reason}`;
 			this.#report(unset ? event.reason : `Speech service disconnected${code}${why}; reconnecting`, true);
@@ -707,6 +710,7 @@ export class VoiceEngine {
 
 	#onEvent(event: RoomEvent): void {
 		if (event.type === "welcome") {
+			this.unset = false;
 			this.#log(`welcome: room ${event.room} as ${event.you.id}, ${event.members.length} members`);
 			this.#clearError();
 			this.#me = event.you.id;

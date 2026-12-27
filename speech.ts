@@ -1,71 +1,51 @@
-// The speech service as the lab reaches it on the server: the nearest one at or above a lab (its own), its token
-// lent to one call from Secrets and cleared after, and its voices (`GET /voices`).
+// The robot's speech: whichever Speech service applies at its lab (the voice plugin's: Global's, or a nearer one),
+// through the voice plugin's door, which keeps its address and token to itself. Without the voice plugin there is none.
 
-import { type Ctx, idOf, ThingsList, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { SpeechKind, type Voices } from "./contract.ts";
-import { LabStore } from "./store.ts";
+import {
+	contribute,
+	type Ctx,
+	type FacetHost,
+	type PiRoamPrincipal,
+	type Static,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import type { SetupState, SpeechId } from "badlogic-voice/contract";
+import { type SpeechDoor, SpeechDoors } from "badlogic-voice/contract.server";
+import { ENGINE, type Voices } from "./contract.ts";
+import { gamelabPlugin } from "./plugin.ts";
 
-/** A speech service as the lab reaches it: its thing, address and token handle. */
-export type SpeechRow = { readonly speech: string; readonly url: string; readonly token: string };
+/** The voice plugin's door as it is now. */
+let current: () => SpeechDoor | undefined = () => undefined;
 
-/**
- * The nearest speech service at or above `workspace` (the lab's own, made with it), read as the server; none without
- * one or while its token isn't set.
- */
-export async function speechAt(workspace: WorkspaceId, ctx: Ctx): Promise<SpeechRow | undefined> {
-	const things = await ctx.get(ThingsList, { workspace, kind: SpeechKind.name, from: "" });
-	// The list is sent only while followed: one look, then let go.
-	const listed = await things.list.watch(ctx);
-	const nearest = listed.value.rows.findLast((row) => !row.hidden);
-	await listed.stop();
-	const speech = nearest === undefined ? undefined : idOf(SpeechKind, nearest);
-	if (speech === undefined) return undefined;
-	const row = (await (await ctx.get(LabStore, {})).speeches.one.page({ speech }, 1, ctx)).items[0];
-	return row === undefined || row.token === "" ? undefined : row;
+/** Follows the voice plugin's door on `host`. */
+export function serveSpeech(host: FacetHost<PiRoamPrincipal>): void {
+	contribute(host, gamelabPlugin.id("speech-door"), (self) => {
+		const doors = self.registry(SpeechDoors);
+		current = () => doors.value;
+	});
 }
 
-/** Runs `use` with the speech service's token, cleared after. */
-export async function withToken<T>(speech: SpeechRow, ctx: Ctx, use: (token: string) => Promise<T>): Promise<T> {
-	const secrets = await ctx.get(Secrets, {});
-	return withSecret(secrets, { thing: speech.speech as never, token: speech.token }, (value) =>
-		use(new TextDecoder().decode(value)),
-		ctx,
-	);
-}
+/** The voice plugin's door; none while the plugin isn't there. */
+export const speechDoor = (): SpeechDoor | undefined => current();
 
-/** The service's voices (`GET /voices`), the parts the lab reads; null when it doesn't answer. */
-export async function fetchVoices(speech: SpeechRow, ctx: Ctx): Promise<Voices | null> {
-	if (speech.token === "") return null;
-	try {
-		const answer = await withToken(speech, ctx, (token) =>
-			fetch(`${speech.url}/voices`, {
-				headers: { Authorization: `Bearer ${token}` },
-				signal: AbortSignal.timeout(10_000),
-			}).then((reply) => (reply.ok ? reply.json() : undefined)),
-		);
-		return voicesOf(answer);
-	} catch {
-		return null;
-	}
-}
-
-/** `/voices`' answer as `Voices`, null when it has another shape. */
-function voicesOf(answer: unknown): Voices | null {
-	const value = answer as {
-		engines?: { id?: unknown; name?: unknown; voices?: { id?: unknown; name?: unknown }[]; languages?: { id?: unknown; name?: unknown }[] }[];
-		default?: { engine?: unknown; voice?: unknown };
-	};
-	if (!Array.isArray(value?.engines) || typeof value.default?.engine !== "string") return null;
-	const text = (x: unknown) => (typeof x === "string" ? x : "");
+/** The Speech service that applies at `workspace`, with how far it is set up and its voices; none applies: undefined. */
+export async function speechAt(
+	workspace: WorkspaceId,
+	ctx: Ctx,
+): Promise<
+	{ readonly door: SpeechDoor; readonly speech: SpeechId; readonly state: Static<typeof SetupState>; readonly voices: Voices | null } | undefined
+> {
+	const door = speechDoor();
+	const speech = await door?.at(workspace, ctx);
+	if (door === undefined || speech === undefined) return undefined;
+	const { setup, voices } = await door.look(speech, ctx);
 	return {
-		engines: value.engines.map((engine) => ({
-			id: text(engine.id),
-			name: text(engine.name),
-			voices: (engine.voices ?? []).map((voice) => ({ id: text(voice.id), name: text(voice.name) })),
-			languages: (engine.languages ?? []).map((language) => ({ id: text(language.id), name: text(language.name) })),
-		})),
-		default: { engine: text(value.default.engine), voice: text(value.default.voice) },
+		door,
+		speech,
+		state: setup.state,
+		voices: voices && {
+			engines: [{ id: ENGINE, name: "Supertonic 3", voices: voices.voices, languages: voices.languages }],
+			default: { engine: ENGINE, voice: voices.defaultVoice },
+		},
 	};
 }
-

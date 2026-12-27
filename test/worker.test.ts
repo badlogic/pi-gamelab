@@ -8,7 +8,6 @@
 // things from above, as in a closed lab) give the games' tools alone, and the robot promises only what is switched on.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type KindName,
@@ -20,7 +19,6 @@ import {
 	Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { makeThing, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
 	owner,
 	TEST_MODEL_PROVIDER,
@@ -38,20 +36,19 @@ import {
 	LabToolsKind,
 	RobotKind,
 	RobotToolsKind,
-	SpeechToolsKind,
 } from "../contract.ts";
 import { LabStore } from "../store.ts";
-import { LABS, ROBOTS, SPEECHES } from "../worker.ts";
+import { LAB, VOICE } from "./plugin-copy.ts";
+import { LABS, ROBOTS } from "../worker.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 let t: TestServer;
 let h: TestHarness;
 beforeEach(async () => {
-	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
-	h = await testHarness(t, { plugins: [ROOT] }, context);
+	t = await testServer({ plugins: [LAB, VOICE, TEST_MODEL_PROVIDER] }, context);
+	h = await testHarness(t, { plugins: [LAB, VOICE] }, context);
 	// The tools come from the sets seeded in Pi, which the session's worker holds a moment later.
-	for (const { name } of [RobotToolsKind, LabToolsKind, SpeechToolsKind]) {
+	for (const { name } of [RobotToolsKind, LabToolsKind]) {
 		const { thing } = await t.host.get(OneThing, { kind: name }, context);
 		const set = await until(thing, (id) => id !== "", within(name, context));
 		await h.held(set as ThingId, ({ granted }) => granted.has("use"), within(`${name} held`, context));
@@ -119,12 +116,10 @@ it("gives every tool under the name it had, in a line per namespace of every req
 		lab_tools: own,
 		robot: [...GAMES, "configure", "settings", "voices"].sort(),
 		robot_tools: own,
-		speech: ["configure", "read"],
-		speech_tools: own,
 	});
 	const lines = h.sections().get("codemode")!.split("\n").filter((line) => line.includes("demo__gamelab__"));
-	assert.equal(lines.length, 3, lines.join("\n"));
-	for (const { description } of [LABS, ROBOTS, SPEECHES])
+	assert.equal(lines.length, 2, lines.join("\n"));
+	for (const { description } of [LABS, ROBOTS])
 		assert.ok(lines.some((line) => line.includes(description.slice(0, 80))), description);
 });
 
@@ -261,7 +256,7 @@ it("makes, opens, edits, reads, lists and closes a game from a script; an edit o
 	assert.match(h.results().at(-1)!.text, /oldText isn't in game/);
 });
 
-it("sets a lab up as a setup agent: the robot's settings and the speech service's address and token", async () => {
+it("sets a lab up as a setup agent: the robot's settings", async () => {
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	// Pi's file vault is seeded when its kind registers: the token waits for it.
 	await eventually(
@@ -278,14 +273,10 @@ it("sets a lab up as a setup agent: the robot's settings and the speech service'
 					code:
 						"const made = await tools.demo__gamelab__lab__make({ workspace: " +
 						JSON.stringify(pi) +
-						', name: "Leo\'s lab", child: "Leo", age: 6, language: "en", robot: "Bolt", sources: ["unpkg.com"], ' +
-						'speechUrl: "https://voice.example.test/", token: "sts-secret" }); ' +
+						', name: "Leo\'s lab", child: "Leo", age: 6, language: "en", robot: "Bolt", sources: ["unpkg.com"] }); ' +
 						'await tools.demo__gamelab__robot__configure({ robot: made.robot, age: 7, voice: { engine: "kokoro", voice: "af", speed: 1.1 } }); ' +
 						"const settings = await tools.demo__gamelab__robot__settings({ robot: made.robot }); " +
-						"const before = await tools.demo__gamelab__speech__read({ speech: made.speech }); " +
-						'await tools.demo__gamelab__speech__configure({ speech: made.speech, url: "https://voice2.example.test" }); ' +
-						"const after = await tools.demo__gamelab__speech__read({ speech: made.speech }); " +
-						"return { ...made, settings, before, after };",
+						"return { ...made, settings };",
 				}),
 			],
 			{ stopReason: "toolUse" },
@@ -295,10 +286,7 @@ it("sets a lab up as a setup agent: the robot's settings and the speech service'
 	assert.equal((await h.ask("Set up a game lab for Leo", context)).status, "done");
 	const made = answer(0) as {
 		workspace: string;
-		speech: string;
 		settings: Record<string, unknown>;
-		before: Record<string, unknown>;
-		after: Record<string, unknown>;
 	};
 	assert.deepEqual(made.settings, {
 		robot: "Bolt",
@@ -308,16 +296,6 @@ it("sets a lab up as a setup agent: the robot's settings and the speech service'
 		voice: { engine: "kokoro", voice: "af", speed: 1.1 },
 		sources: ["unpkg.com"],
 	});
-	assert.deepEqual(made.before, { url: "https://voice.example.test", tokenSet: true });
-	assert.deepEqual(made.after, { url: "https://voice2.example.test", tokenSet: true });
-	// The token is in Secrets under the lab's speech service, never in its row.
-	const token = await t.host.root(async (ctx) => {
-		const row = (await (await ctx.get(LabStore, {})).speeches.one.page({ speech: made.speech }, 1, ctx)).items[0]!;
-		assert.equal(row.workspace, made.workspace, "the speech service lives in the lab");
-		const value = await (await ctx.get(Secrets, {})).get({ thing: made.speech as never, token: row.token }, ctx);
-		return new TextDecoder().decode(value);
-	}, context);
-	assert.equal(token, "sts-secret");
 });
 
 /** Polls `read` until `done` holds (10 s at most). */

@@ -8,8 +8,8 @@ import { CheckIcon, RowList, ChoiceRow, RowHeading, useMessages } from "@earendi
 import { SAMPLE_PATH, type VoiceChoice, type Voices } from "./contract.ts";
 import { messages } from "./plugin.ts";
 
-/** Whose voices: a robot (its parent: Configure) or the speech service (an Admin of the lab: Manage), where it is seen. */
-export type SampleFrom = { readonly workspace: WorkspaceId; readonly kind: "robot" | "speech"; readonly thing: string };
+/** Whose voices: a robot's (its parent: Configure), where it is seen. */
+export type SampleFrom = { readonly workspace: WorkspaceId; readonly robot: string };
 
 /** The sample playing now, stopped by the next. */
 let playing: { readonly context: AudioContext; readonly source: AudioBufferSourceNode } | undefined;
@@ -19,9 +19,9 @@ export function playSample(from: SampleFrom, choice: VoiceChoice, language: stri
 	stopSample();
 	// The context is made in the tap, so the browser lets it play.
 	const context = new AudioContext();
-	const query = new URLSearchParams({ engine: choice.engine, voice: choice.voice, speed: String(choice.speed), language });
+	const query = new URLSearchParams({ voice: choice.voice, speed: String(choice.speed), language });
 	const token = localStorage.getItem(SIGN_IN_STORAGE) ?? "";
-	fetch(`${SAMPLE_PATH}/${from.workspace}/${from.kind}/${from.thing}?${query}`, {
+	fetch(`${SAMPLE_PATH}/${from.workspace}/${from.robot}?${query}`, {
 		headers: { Authorization: `Bearer ${token}` },
 	})
 		.then(async (reply) => {
