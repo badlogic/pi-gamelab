@@ -14,6 +14,7 @@ import {
 	openPage,
 	type PagePerson,
 	PHONE,
+	owner,
 	person,
 	SHOTS,
 	type TestServer,
@@ -28,7 +29,7 @@ import { LAB, VOICE } from "./plugin-copy.ts";
 let at: { pi: WorkspaceId; lab: WorkspaceId } | undefined;
 
 /** A lab made by Mario (Editor in Pi), its session waited for; signs the page in as Mario or as Leo (the lab's child). */
-function signedIn(who: "parent" | "child") {
+function signedIn(who: "parent" | "child" | "admin") {
 	return async (server: TestServer): Promise<PagePerson> => {
 		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 		const mario = await person(server, { name: "Mario", in: [pi], role: "editor" }, context);
@@ -55,6 +56,7 @@ function signedIn(who: "parent" | "child") {
 			await new Promise((resolve) => setTimeout(resolve, 50));
 		}
 		at = { pi, lab };
+		if (who === "admin") return owner(server, context);
 		return who === "parent" ? mario : await person(server, { name: "Leo", in: [lab], role: "participant" }, context);
 	};
 }
@@ -288,6 +290,15 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await parent.browser.evaluate(`document.querySelector("[data-lab-speech-set-up]") === null`), true);
 		} finally {
 			await parent.close(context);
+		}
+		const admin = await openPage({ plugins: [LAB, VOICE], as: signedIn("admin"), viewport: PHONE }, context);
+		try {
+			await admin.open(`/w/${at!.pi}/${at!.lab}/-/~robot`);
+			await admin.browser.wait(`document.querySelector("[data-lab-speech-set-up] a, a[data-lab-speech-set-up]") !== null`);
+			await admin.browser.click("[data-lab-speech-set-up] a, a[data-lab-speech-set-up]");
+			await admin.browser.wait(`document.querySelector("[data-speech-settings]") !== null`);
+		} finally {
+			await admin.close(context);
 		}
 	});
 

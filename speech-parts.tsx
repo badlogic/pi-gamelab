@@ -66,10 +66,10 @@ function FromAbove({ lab, row }: { readonly lab: WorkspaceId; readonly row: Thin
 		<>
 			<RowList data={{ "data-lab-speech": setup }}>
 				<ValueRow label={t("speech")} value={t(going ? "speechGoing" : "speechUnset")} />
-				{manage && !going && row.from !== null ? (
+				{manage && !going ? (
 					<ActionRow
 						data={{ "data-lab-speech-set-up": "" }}
-						href={links.href({ kind: "thing", workspace: row.from, thing: row.thing }, { kind: "settings" })}
+						href={links.href({ kind: "thing", workspace: lab, thing: row.thing }, { kind: "settings" })}
 						label={t("speechSetUp")}
 					/>
 				) : null}
