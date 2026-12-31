@@ -14,7 +14,6 @@ import {
 	openPage,
 	type PagePerson,
 	PHONE,
-	owner,
 	person,
 	SHOTS,
 	type TestServer,
@@ -29,7 +28,7 @@ import { LAB, VOICE } from "./plugin-copy.ts";
 let at: { pi: WorkspaceId; lab: WorkspaceId } | undefined;
 
 /** A lab made by Mario (Editor in Pi), its session waited for; signs the page in as Mario or as Leo (the lab's child). */
-function signedIn(who: "parent" | "child" | "admin") {
+function signedIn(who: "parent" | "child") {
 	return async (server: TestServer): Promise<PagePerson> => {
 		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 		const mario = await person(server, { name: "Mario", in: [pi], role: "editor" }, context);
@@ -56,7 +55,6 @@ function signedIn(who: "parent" | "child" | "admin") {
 			await new Promise((resolve) => setTimeout(resolve, 50));
 		}
 		at = { pi, lab };
-		if (who === "admin") return owner(server, context);
 		return who === "parent" ? mario : await person(server, { name: "Leo", in: [lab], role: "participant" }, context);
 	};
 }
@@ -268,37 +266,27 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("tells the child and a parent who is no admin that voice isn't set up, and gives the way to it to an admin (phone)", async () => {
-		const child = await openPage({ plugins: [LAB, VOICE], as: signedIn("child"), viewport: PHONE }, context);
+	it("without the Voice mode plugin: a quiet face for the child, one line for the parent on how to get voice (phone)", async () => {
+		const child = await openPage({ plugins: [LAB], as: signedIn("child"), viewport: PHONE }, context);
 		try {
 			await child.open(`/w/${at!.pi}/${at!.lab}`);
-			// Voice was never set up on this Pi: the robot says so in the lab's language, once it was tapped awake.
-			await child.browser.wait(`document.querySelector("[data-kid] [data-face]") !== null`);
+			await child.browser.wait(`document.querySelector("[data-kid] [data-silent]") !== null`);
+			assert.equal(await child.browser.evaluate<string>(`document.querySelector("[data-kid]").innerText.trim()`), "");
 			await child.browser.screenshot(join(SHOTS, "gamelab-child-no-voice.png"));
 		} finally {
 			await child.close(context);
 		}
-		const parent = await openPage({ plugins: [LAB, VOICE], as: signedIn("parent"), viewport: PHONE }, context);
+		const parent = await openPage({ plugins: [LAB], as: signedIn("parent"), viewport: PHONE }, context);
 		try {
 			await parent.open(`/w/${at!.pi}/${at!.lab}/-/~robot`);
-			await parent.browser.wait(`document.querySelector('[data-lab-speech]') !== null`);
-			await parent.browser.screenshot(join(SHOTS, "gamelab-robot-no-voice.png"));
+			await parent.browser.wait(`document.querySelector('[data-robot-voice="missing"]') !== null`);
 			assert.match(
-				await parent.browser.evaluate<string>(`document.querySelector("[data-robot-panel]").innerText`),
-				/An admin of this Pi can set voice up/,
+				await parent.browser.evaluate<string>(`document.querySelector("[data-robot-voice]").innerText`),
+				/needs the Voice mode plugin/,
 			);
-			assert.equal(await parent.browser.evaluate(`document.querySelector("[data-lab-speech-set-up]") === null`), true);
+			await parent.browser.screenshot(join(SHOTS, "gamelab-robot-no-voice.png"));
 		} finally {
 			await parent.close(context);
-		}
-		const admin = await openPage({ plugins: [LAB, VOICE], as: signedIn("admin"), viewport: PHONE }, context);
-		try {
-			await admin.open(`/w/${at!.pi}/${at!.lab}/-/~robot`);
-			await admin.browser.wait(`document.querySelector("[data-lab-speech-set-up] a, a[data-lab-speech-set-up]") !== null`);
-			await admin.browser.click("[data-lab-speech-set-up] a, a[data-lab-speech-set-up]");
-			await admin.browser.wait(`document.querySelector("[data-speech-settings]") !== null`);
-		} finally {
-			await admin.close(context);
 		}
 	});
 

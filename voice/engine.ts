@@ -101,9 +101,6 @@ export type VoiceChat = {
 	stop(): Promise<{ readonly restored: readonly string[] }>;
 };
 
-/** The engine and voice of the speech service (IDs from its `/voices`), the speed, and the language (if it has several). */
-export type VoiceSettings = { engine: string; voice: string; speed: number; language?: string };
-
 const targetSttSampleRate = 16000;
 /** The room's largest microphone frame: 16000 bytes of PCM16. */
 const MAX_MIC_SAMPLES = 8000;
@@ -134,9 +131,8 @@ const RESUME_WAIT_MS = 1500;
 const HEARD_MS = 5000;
 const ERROR_MS = 8000;
 const LOG_FLUSH_MS = 2000;
-/** The bridge's close code when the lab's speech service has no token (`voice.ts`), and how often it is asked again. */
+/** The bridge's close code when the robot has no voice (`voice.ts`). */
 const UNSET_CODE = 1013;
-const UNSET_RETRY_MS = 10_000;
 /** Events kept while the server cannot be reached; older ones are dropped (and counted). */
 const LOG_BUFFER = 500;
 /** How many answer keys `#skip` and `#silenced` keep: older answers are below the baseline or done anyway. */
@@ -179,11 +175,10 @@ export class VoiceEngine {
 	lastError: { message: string; at: number } | undefined;
 	/** The browser holds the audio back (a suspended AudioContext): a tap on the orb calls `unblock()`. */
 	audioBlocked = false;
-	/** The server said voice isn't set up here (it is asked again, less often). */
+	/** The robot has no voice any more: the voice ended by itself, the microphone let go. */
 	unset = false;
 
 	readonly #chat: () => VoiceChat | undefined;
-	readonly #settings: () => VoiceSettings;
 	readonly #onChange: () => void;
 	readonly #room: VoiceRoom;
 	readonly #producer: () => boolean;
@@ -310,19 +305,17 @@ export class VoiceEngine {
 
 	/**
 	 * `chat` is asked for the conversation's current reference each time (it is replaced after a server restart).
-	 * `producer`: this browser has the answers read aloud and sets the room's voice (the owner's); everyone else only
+	 * `producer`: this browser has the answers read aloud (the owner's); everyone else only
 	 * hears them.
 	 */
 	constructor(
 		room: VoiceRoom,
 		chat: () => VoiceChat | undefined,
-		settings: () => VoiceSettings,
 		onChange: () => void,
 		producer: () => boolean,
 	) {
 		this.#room = room;
 		this.#chat = chat;
-		this.#settings = settings;
 		this.#onChange = onChange;
 		this.#producer = producer;
 	}
@@ -342,9 +335,21 @@ export class VoiceEngine {
 		if (this.#pause !== undefined) this.#send({ type: "vad", silence: this.#pause });
 	}
 
-	/** The room's voice changed (the owner's choice): the room is told. */
-	voiceChanged(): void {
-		if (this.#producer()) this.#sendConfig();
+	/** Leaves the room and joins it again: the server tells the room the language the robot speaks as it joins. */
+	rejoin(): void {
+		const socket = this.#socket;
+		if (!this.#running || socket === undefined) return;
+		this.#log("joining the room again");
+		// Closed by the page itself: no word of it on the screen (`onclose` hears only the current socket).
+		this.#socket = undefined;
+		this.#userSpeaking = false;
+		this.#forgetUtterances();
+		this.#bargeInDetector.resetStreaming();
+		this.#talking.clear();
+		this.#cancelSpeech("room left", false, false);
+		socket.close();
+		this.#connect();
+		this.#update();
 	}
 
 	get running(): boolean {
@@ -382,6 +387,7 @@ export class VoiceEngine {
 	async start(): Promise<void> {
 		if (this.#running) return;
 		this.#running = true;
+		this.unset = false;
 		this.error = undefined;
 		this.audioBlocked = false;
 		this.#muted = false;
@@ -665,32 +671,24 @@ export class VoiceEngine {
 			this.#talking.clear();
 			// What the room was saying ends with it (a new socket gets the current utterance in its welcome).
 			this.#cancelSpeech("room disconnected", false, false);
-			// The bridge refusing for want of a speech service (1013, `voice.ts`) says so, and is asked again less often:
-			// it lasts until someone sets voice up on this Pi.
-			const unset = event.code === UNSET_CODE;
-			this.unset = unset;
+			// The bridge refusing for want of a voice (1013, `voice.ts`): the voice ends, no word of it to the child; the
+			// screen starts it again once the robot has one (`voiceState`).
+			if (event.code === UNSET_CODE) {
+				this.stop();
+				this.unset = true;
+				this.#onChange();
+				return;
+			}
 			const code = event.code && event.code !== 1000 && event.code !== 1005 ? ` (${event.code})` : "";
 			const why = event.reason === "" ? "" : `: ${event.reason}`;
-			this.#report(unset ? event.reason : `Speech service disconnected${code}${why}; reconnecting`, true);
-			this.#reconnect = setTimeout(() => this.#running && this.#connect(), unset ? UNSET_RETRY_MS : 2000);
+			this.#report(`Speech service disconnected${code}${why}; reconnecting`, true);
+			this.#reconnect = setTimeout(() => this.#running && this.#connect(), 2000);
 		};
 	}
 
 	/** Sends `command` to the room (dropped while it is not connected). */
 	#send(command: RoomCommand): void {
 		if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(command));
-	}
-
-	/** The owner's voice for the room. */
-	#sendConfig(): void {
-		const { engine, voice, speed, language } = this.#settings();
-		this.#send({
-			type: "config",
-			...(engine ? { engine } : {}),
-			...(voice ? { voice } : {}),
-			speed,
-			...(language ? { language } : {}),
-		});
 	}
 
 	/** A binary room frame: the agent's speech, or someone's microphone. */
@@ -710,14 +708,12 @@ export class VoiceEngine {
 
 	#onEvent(event: RoomEvent): void {
 		if (event.type === "welcome") {
-			this.unset = false;
 			this.#log(`welcome: room ${event.room} as ${event.you.id}, ${event.members.length} members`);
 			this.#clearError();
 			this.#me = event.you.id;
 			this.#members.clear();
 			for (const member of event.members) this.#members.set(member.id, member);
 			this.#sendPause();
-			if (this.#producer()) this.#sendConfig();
 			// Joined mid-utterance: its remaining audio follows.
 			if (event.current) this.#onSpeechStart(event.current.id, event.current.sampleRate);
 		} else if (event.type === "member_joined" || event.type === "member_updated")
@@ -725,7 +721,7 @@ export class VoiceEngine {
 		else if (event.type === "member_left") {
 			this.#members.delete(event.member.id);
 			this.#talking.delete(event.member.id);
-		} else if (event.type === "config") this.#log(`room voice ${event.engine}/${event.voice} ${event.speed}`);
+		} else if (event.type === "config") this.#log(`room voice ${event.voice} ${event.speed}`);
 		else if (event.type === "vad") this.#log(`pause before sending: ${event.silence} s`);
 		else if (event.type === "speak_ack") {
 			if (event.duplicate) this.#log(`sentence ${event.id}: already said (another tab)`);

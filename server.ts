@@ -1,7 +1,7 @@
 // The game lab on the server: its store; the lab workspace kind (opening with the lab's app, made with its Robot, its
-// Robot rules, its own Robot tools, its coding tools switched off and, where none applies, a Speech service; its robot
-// session made right after); the two sets of agents' tools; the Robot kind (settings, games, the game on the child's
-// screen, single-use addresses of a game's page and of the voice room); the voice plugin's speech (`speech.ts`); what
+// Robot rules, its own Robot tools and its coding tools switched off; its robot session and, with the Voice mode plugin, its
+// Speech service made right after); the two sets of agents' tools; the Robot kind (settings, games, the game on the child's
+// screen, single-use addresses of a game's page and of the voice room); its speech (`speech.ts`); what
 // labs' own speech services left (`retired.ts`); the game route (a game's page in an opaque-origin sandbox: libraries
 // from the lab's allowed hosts, nothing sent anywhere); the voice room (`voice.ts`); and the page's CSP allowing
 // same-origin frames.
@@ -23,8 +23,9 @@ import {
 	type Reference,
 	type ThingId,
 	SessionId,
+	type Source,
+	type Static,
 	ThingsList,
-	until,
 	Workspace,
 	WorkspaceId,
 	withTicks,
@@ -32,7 +33,7 @@ import {
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
-import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { type ModelChoiceOrNull, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	Http,
 	type HttpRequest,
@@ -45,7 +46,6 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { SpeechKind } from "badlogic-voice/contract";
 import {
 	DEFAULT_SOURCES,
 	GAME_MESSAGE,
@@ -63,13 +63,13 @@ import {
 	RobotId,
 	RobotKind,
 	RobotToolsKind,
+	STORED_ROBOT_SWITCHES,
 } from "./contract.ts";
 import { GAMEPAD_KEYS } from "./gamepad.ts";
 import { gamelabPlugin } from "./plugin.ts";
 import { LabStore, serveStore } from "./store.ts";
 import { serveRetired } from "./retired.ts";
-import { serveSpeech, speechAt, speechDoor } from "./speech.ts";
-import { serveSamples } from "./sample.ts";
+import { giveSpeech, serveSpeech, voiceStateAt } from "./speech.ts";
 import { serveVoice } from "./voice.ts";
 
 /** A page of games for the agent's list. */
@@ -82,7 +82,7 @@ const ROBOT_RULES = `You talk with a child. Be kind, patient and encouraging, an
 - Never pretend to be a person. You are a robot friend who makes games.`;
 
 /** The switches off, per thing of each set of agents' tools. */
-const RobotSwitches = gamelabPlugin.thingValue(RobotToolsKind, "robot-switches", switchesValue(ROBOT_SWITCHES));
+const RobotSwitches = gamelabPlugin.thingValue(RobotToolsKind, "robot-switches", switchesValue(STORED_ROBOT_SWITCHES));
 const LabSwitches = gamelabPlugin.thingValue(LabToolsKind, "lab-switches", switchesValue(LAB_SWITCHES));
 
 export default defineFacet((host) => {
@@ -93,7 +93,7 @@ export default defineFacet((host) => {
 	serveRetired(host);
 
 	workspaceServer(host, Lab, {
-		making: async ({ input, parent }, ctx) => ({
+		making: async ({ input }) => ({
 			opensWith: { kind: "app", app: LabApp },
 			things: [
 				{
@@ -104,13 +104,11 @@ export default defineFacet((host) => {
 						child: input.child,
 						age: input.age ?? 0,
 						language: input.language ?? "de",
-						voice: input.voice ?? null,
 						sources: input.sources ?? [...DEFAULT_SOURCES],
 						model: input.model ?? null,
 					},
 					fixed: true,
 				},
-				...(await needsSpeech(parent, ctx) ? [{ kind: SpeechKind, name: "Speech service", input: {}, fixed: false } as const] : []),
 				{ kind: InstructionsKind, name: "Robot rules", input: { text: ROBOT_RULES }, fixed: false },
 				// The robot's tools are the lab's own: it makes games also once the lab is closed to things from above.
 				{ kind: RobotToolsKind, name: "Robot tools", input: { disabled: [...LAB_ROBOT_TOOLS_OFF] }, fixed: true },
@@ -123,36 +121,13 @@ export default defineFacet((host) => {
 				},
 			],
 		}),
-		// The robot's session, right below the lab: shared, so the lab's people (the child a Participant) talk to it.
+		// The robot's session and the lab's Speech service.
 		made: async ({ workspace, by }, ctx) => {
 			const store = await ctx.get(LabStore, {});
 			const robot = (await store.robots.inWorkspace.page({ workspace }, 1, ctx)).items[0];
-			if (robot === undefined || robot.session !== "") return;
-			// Safe to repeat: a session made by an earlier run that stopped before recording it is taken.
-			const lab = await ctx.get(Workspace, { workspace });
-			const children = await lab.children.watch(ctx);
-			const earlier = children.value.rows.find((row) => row.kind === SessionWorkspace.name);
-			await children.stop();
-			const session =
-				earlier?.workspace ??
-				(
-					await makeWorkspace(
-						await ctx.get(Things, {}),
-						SessionWorkspace,
-						{
-							workspace,
-							name: "Robot",
-							input: { shared: true, ...(robot.startModel === null ? {} : { model: robot.startModel }) },
-							by,
-						},
-						ctx,
-					)
-				).workspace;
-			await store.setSession({ robot: robot.robot, session }, ctx);
-			// The robot's prompt is the lab's alone: no AGENTS.md files from the machines, no session defaults from above
-			// (hiding the nearest of an override kind hides its kind from above at the lab and below).
-			await hideFromAbove(workspace, AGENTS_FILES, ctx);
-			await hideFromAbove(workspace, SessionDefaultsKind.name, ctx);
+			if (robot === undefined) return;
+			if (robot.session === "") await makeSession(robot, by, ctx);
+			await giveSpeech(workspace, robot.settings.language, by, ctx);
 		},
 	});
 
@@ -213,6 +188,7 @@ export default defineFacet((host) => {
 					await visible(game, ctx);
 					return { url: await signedUrl(signIns, ctx, `${GAME_PATH}/${workspace}/${thing}/${game}`) };
 				},
+				voiceState: async (_args, ctx) => ({ state: await voiceStateAt(workspace, ctx) }),
 				voiceUrl: async (_args, ctx) => ({
 					url: await signedUrl(signIns, ctx, `${ROOM_PATH}/${workspace}/${thing}`),
 				}),
@@ -252,7 +228,6 @@ export default defineFacet((host) => {
 					await store.removeGame({ robot: thing, game }, ctx);
 					return null;
 				},
-				voices: async (_args, ctx) => (await speechAt(workspace, ctx))?.voices ?? null,
 			};
 		},
 		making: async ({ thing, workspace, input }, ctx) => {
@@ -266,7 +241,6 @@ export default defineFacet((host) => {
 						child: input.child,
 						age: input.age,
 						language: input.language,
-						voice: input.voice,
 						sources: input.sources,
 					},
 					startModel: input.model,
@@ -289,20 +263,41 @@ export default defineFacet((host) => {
 		});
 	});
 	serveVoice(host);
-	serveSamples(host);
 });
 
-/**
- * Whether a lab made in `parent` needs a Speech service of its own: none applies there (a place that takes none from
- * above). None is made without the voice plugin, whose kind it is; once that comes, Global's applies.
- */
-async function needsSpeech(parent: WorkspaceId, ctx: Ctx): Promise<boolean> {
-	const door = speechDoor();
-	if (door === undefined) return false;
-	// Right after a Pi's first start Global's may still be on its way.
-	const { thing } = await ctx.get(OneThing, { kind: SpeechKind.name });
-	await until(thing, (id) => id !== "", ctx);
-	return (await door.at(parent, ctx)) === undefined;
+/** Makes the session of a lab's robot, right below the lab: shared, so the lab's people (the child a Participant) talk to it. */
+async function makeSession(
+	robot: { readonly robot: RobotId; readonly workspace: WorkspaceId; readonly startModel: Static<typeof ModelChoiceOrNull> },
+	by: Source,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<void> {
+	const { workspace } = robot;
+	const store = await ctx.get(LabStore, {});
+	// Safe to repeat: a session made by an earlier run that stopped before recording it is taken.
+	const lab = await ctx.get(Workspace, { workspace });
+	const children = await lab.children.watch(ctx);
+	const earlier = children.value.rows.find((row) => row.kind === SessionWorkspace.name);
+	await children.stop();
+	const session =
+		earlier?.workspace ??
+		(
+			await makeWorkspace(
+				await ctx.get(Things, {}),
+				SessionWorkspace,
+				{
+					workspace,
+					name: "Robot",
+					input: { shared: true, ...(robot.startModel === null ? {} : { model: robot.startModel }) },
+					by,
+				},
+				ctx,
+			)
+		).workspace;
+	await store.setSession({ robot: robot.robot, session }, ctx);
+	// The robot's prompt is the lab's alone: no AGENTS.md files from the machines, no session defaults from above
+	// (hiding the nearest of an override kind hides its kind from above at the lab and below).
+	await hideFromAbove(workspace, AGENTS_FILES, ctx);
+	await hideFromAbove(workspace, SessionDefaultsKind.name, ctx);
 }
 
 /** The prompt plugin's AGENTS.md files kind (an override kind; not among `/v1`'s names). */
@@ -329,7 +324,6 @@ const FALLBACK_SETTINGS: LabSettings = {
 	child: "",
 	age: 0,
 	language: "de",
-	voice: null,
 	sources: [...DEFAULT_SOURCES],
 };
 

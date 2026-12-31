@@ -34,7 +34,7 @@ function Screen({ calls }: { readonly calls: Partial<Pick<Play, "show" | "voiceU
 	const hold = useHeld(HeldStandIn, {}, []);
 	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
 	// The screen calls only what a case answers; the rest of Play is never reached here.
-	const play = useMemo(() => plain && ({ ...plain, ...calls } as unknown as Play), [plain, calls]);
+	const play = useMemo(() => plain && ({ ...plain, voiceState: async () => ({ state: "ready" }), ...calls } as unknown as Play), [plain, calls]);
 	return play === undefined ? null : <KidView held={HELD} play={play} />;
 }
 

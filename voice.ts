@@ -1,6 +1,6 @@
 // The lab's voice room on the server: `WS <ROOM_PATH>/<workspace>/<robot>` (reached through a single-use address,
-// `voiceUrl`) bridged to the room of the Speech service that applies at the lab, through the voice plugin's door
-// (`speech.ts`; the protocol: `voice/protocol.ts`). The page talks only to pi, which tells the room who is talking, from
+// `voiceUrl`) bridged to a room of the lab's Speech service, through the Voice mode plugin's door (`speech.ts`; the
+// protocol: `voice/protocol.ts`). The service's own voice speaks: the page names none. The page talks only to pi, which tells the room who is talking, from
 // the request's person: the robot's voice is the lab's own room (`p2-gamelab-<robot>`), its speaker the person holding
 // Play on the robot. The socket closes when the person loses Play, when the service goes, or when the page goes.
 
@@ -9,9 +9,10 @@ import { abortWhenLost, Http, type HttpRequest, People } from "@earendil-works/p
 import { RobotId, RobotKind, ROOM_PATH } from "./contract.ts";
 import { gamelabPlugin } from "./plugin.ts";
 import { speechAt } from "./speech.ts";
+import { LabStore } from "./store.ts";
 
 /** A browser's text commands the room takes (anything else is dropped): p2's voice protocol. */
-const COMMANDS = new Set(["reset", "vad", "config", "speak", "cancel"]);
+const COMMANDS = new Set(["reset", "vad", "speak", "cancel"]);
 
 /** The largest frame the page sends: 16 kHz PCM16 microphone frames are a few KB; a speak command at most a few. */
 const MAX_PAYLOAD = 64 * 1024;
@@ -52,12 +53,11 @@ async function bridge(socket: import("ws").WebSocket, request: HttpRequest, ctx:
 	}
 	const speech = await speechAt(workspace as WorkspaceId, ctx);
 	const name = await personName(ctx, principal.person);
-	const upstream =
-		speech?.state === "ready"
-			? await speech.door.room(speech.speech, roomOf(robot!), { id: principal.person, name }, ctx)
-			: undefined;
+	const { items } = await (await ctx.get(LabStore, {})).robots.one.page({ robot: robot as RobotId }, 1, ctx);
+	const language = items[0]?.settings.language ?? "en";
+	const upstream = await speech?.door.room(speech.speech, roomOf(robot!), { id: principal.person, name, language }, ctx);
 	if (upstream === undefined) {
-		// The page says it in the child's words (`voice/engine.ts`, `UNSET_CODE`), and asks again.
+		// The page's voice ends (`voice/engine.ts`, `UNSET_CODE`) until the robot has one again (`voiceState`).
 		socket.close(1013, "Voice isn't set up on this Pi");
 		return;
 	}

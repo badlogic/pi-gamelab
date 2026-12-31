@@ -5,7 +5,6 @@
 export type RoomCommand =
 	| { type: "reset" }
 	| { type: "vad"; silence: number }
-	| { type: "config"; engine?: string; voice?: string; speed?: number; language?: string }
 	| { type: "speak"; id: string; text: string }
 	| { type: "cancel"; id?: string };
 
@@ -32,7 +31,7 @@ export type RoomEvent =
 			micSampleRate: number;
 	  }
 	| { type: "member_joined" | "member_updated" | "member_left"; member: RoomMember }
-	| { type: "config"; engine: string; voice: string; speed: number | null; language?: string }
+	| { type: "config"; voice: string; speed: number | null; language?: string }
 	| { type: "speak_ack"; id: string; duplicate: boolean }
 	/** This connection's pause was set (from its next utterance on). */
 	| { type: "vad"; silence: number }

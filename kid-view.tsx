@@ -4,7 +4,8 @@
 // with the screen; where the browser holds the audio back until a gesture, the child's first touch anywhere lets it
 // play. What the child says goes to the robot's session as their message, the robot's answers are spoken in the lab's
 // voice, and talking over the robot stops it. The microphone button, beside the robot over a game too, turns the
-// microphone off while the child talks to someone else or to the game. The screen fills the device's (`fullscreen.ts`).
+// microphone off while the child talks to someone else or to the game. Where the robot has no voice (no Voice mode plugin,
+// or not set up), it is a quiet face with the games, the microphone never asked for. The screen fills the device's (`fullscreen.ts`).
 // A parent looking "as the child" gets a button back to the parent view.
 
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
@@ -32,13 +33,14 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { ENGINE, type GameId, type GameRow, type LabSettings } from "./contract.ts";
+import type { GameId, GameRow, LabSettings } from "./contract.ts";
 import { useFullscreen } from "./fullscreen.ts";
 import { GameFrame } from "./game-frame.tsx";
 import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
 import type { Play, RobotHeld } from "./robot-held.ts";
 import { type VoiceChat, VoiceEngine, type VoicePhase } from "./voice/engine.ts";
+import { useVoiceState } from "./voice-state.ts";
 
 
 /**
@@ -143,7 +145,7 @@ function Voice({
 	readonly back?: { readonly onBack: () => void; readonly updated: boolean };
 }) {
 	const voice = useVoice(play, main, settings);
-	const { engine } = voice;
+	const { engine, silent } = voice;
 	// Off, the robot doesn't listen: its face and words say so; what it does meanwhile (building, talking) shows as ever.
 	const deaf = engine.muted && (voice.phase === "listening" || voice.phase === "talking");
 	const state = deaf ? "inactive" : faceState(voice.phase);
@@ -153,10 +155,10 @@ function Voice({
 			<div className={styles.said} data-said="">
 				{engine.saying ?? engine.heard ?? ""}
 			</div>
-			<div className={styles.state} data-phase={voice.phase}>
-				{kidWord(settings.language, engine.unset ? "voiceUnset" : deaf ? "micOff" : voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
+			<div className={styles.state} data-phase={voice.phase} data-silent={silent ? "" : undefined}>
+				{silent ? "" : kidWord(settings.language, deaf ? "micOff" : voice.phase === "off" ? "tapToWake" : phaseText(voice.phase))}
 			</div>
-			{engine.error === undefined || engine.unset ? null : <div className={styles.error}>{engine.error}</div>}
+			{engine.error === undefined ? null : <div className={styles.error}>{engine.error}</div>}
 			{back === undefined ? null : (
 				<Avatar
 					className={styles.back}
@@ -253,7 +255,6 @@ const KID_WORDS: Readonly<Record<string, Readonly<Record<KidWord, string>>>> = {
 		speaking: "Ich spreche",
 		sleeping: "Ich schlafe",
 		voiceError: "Ich kann dich gerade nicht hören",
-		voiceUnset: "Ich kann noch nicht hören und sprechen. Frag deine Eltern.",
 		back: "Zurück zum Roboter",
 		micOff: "Mein Mikrofon ist aus",
 		microphone: "Mikrofon",
@@ -267,7 +268,6 @@ const KID_WORDS: Readonly<Record<string, Readonly<Record<KidWord, string>>>> = {
 		speaking: "I'm talking",
 		sleeping: "I'm asleep",
 		voiceError: "I can't hear you right now",
-		voiceUnset: "I can't hear or talk yet. Ask your parents.",
 		back: "Back to the robot",
 		micOff: "My microphone is off",
 		microphone: "Microphone",
@@ -283,7 +283,6 @@ type KidWord =
 	| "speaking"
 	| "sleeping"
 	| "voiceError"
-	| "voiceUnset"
 	| "back"
 	| "micOff"
 	| "microphone";
@@ -320,7 +319,7 @@ function faceState(phase: VoicePhase): AvatarState {
 }
 
 /** The words under the face for a phase. */
-function phaseText(phase: Exclude<VoicePhase, "off">): Exclude<KidWord, "tapToWake" | "back" | "micOff" | "microphone" | "voiceUnset"> {
+function phaseText(phase: Exclude<VoicePhase, "off">): Exclude<KidWord, "tapToWake" | "back" | "micOff" | "microphone"> {
 	switch (phase) {
 		case "listening":
 		case "talking":
@@ -387,25 +386,16 @@ function useVoice(
 			new VoiceEngine(
 				{ address: async () => (await valueOf(now.current.room, (ctx) => play.voiceUrl({}, ctx))).url },
 				() => chatOf(now.current.feed, now.current.settings, now.current.run),
-				() => {
-					// One of an older speech server's isn't there any more: the default speaks.
-					const picked = now.current.settings.voice;
-					const voice = picked?.engine === ENGINE ? picked : undefined;
-					return {
-						engine: voice?.engine ?? "",
-						voice: voice?.voice ?? "",
-						speed: voice?.speed ?? 1,
-						language: now.current.settings.language,
-					};
-				},
 				changed,
 				() => true,
 			),
 		[play],
 	);
-	// The voice starts with the child's screen: no tap to wake it. Where the browser holds the audio back until a gesture
+	const silent = useVoiceState(play, engine.unset) !== "ready";
+	// The voice starts with the child's screen, where the robot has one: no tap to wake it. Where the browser holds the audio back until a gesture
 	// (its autoplay rule), the engine says so and the child's first touch anywhere lets it play.
 	useEffect(() => {
+		if (silent) return;
 		// Started a turn later: a mount taken back at once (StrictMode's replay) never starts a second microphone.
 		const starting = setTimeout(() => void engine.start());
 		const touched = () => {
@@ -417,14 +407,23 @@ function useVoice(
 			removeEventListener("pointerdown", touched);
 			engine.stop();
 		};
-	}, [engine]);
+	}, [engine, silent]);
 	useEffect(() => engine.rebind(), [engine, feed]);
-	useEffect(() => engine.voiceChanged(), [engine, settings.voice, settings.language]);
+	// Another language: the room is told as it is joined.
+	const spoken = useRef(settings.language);
+	useEffect(() => {
+		if (spoken.current === settings.language) return;
+		spoken.current = settings.language;
+		engine.rejoin();
+	}, [engine, settings.language]);
 	return {
 		engine,
+		/** The robot has no voice here: it neither hears nor speaks, and says nothing about it. */
+		silent,
 		phase: engine.phase,
 		/** A tap on the face: wakes the voice, lets blocked audio play, or stops the robot talking. */
 		tap: () => {
+			if (silent) return;
 			if (!engine.running) void engine.start();
 			else if (engine.audioBlocked) engine.unblock();
 			else if (engine.reading) engine.interrupt();

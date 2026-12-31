@@ -59,7 +59,6 @@ export default defineFacet((_host, self) => {
 			errors: { label: messages.message("toolErrors") },
 			settings: { heading: messages.message("toolsRobot"), label: messages.message("toolSettings") },
 			configure: { label: messages.message("toolConfigure"), line: messages.message("toolAdmin") },
-			voices: { label: messages.message("toolVoices"), line: messages.message("toolAdmin") },
 		},
 	});
 	switchesPage(self, LabToolsKind, {

@@ -10,26 +10,24 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
   - starter **Robot rules** (the prompt plugin's instructions, kid-safety text the parent edits);
   - its **Robot tools**, fixed: the tools the robot makes games with, the lab's own, so they are there also once the lab is
     closed to things from above (its robot still needs a model, Code mode and Subagent tools let in then);
-  - **Coding tools** with every tool switched off: the robot has no files and no shell;
-  - a **Speech service** of its own only where none applies (below).
+  - **Coding tools** with every tool switched off: the robot has no files and no shell.
 
   Its session ("Robot") is made right after it, shared, so the lab's people talk to the robot.
   The make form asks for the child, age, language and the robot's name.
-- **The robot's voice** is the Speech service that applies at the lab: the nearest one, its own place's or above, Global's
-  by default, wherever that runs (this machine or another one). It is the Voice mode plugin's
-  (`badlogic.voice`, [pi-roam-voice](https://github.com/badlogic/pi-roam-voice)): the lab reaches it through that plugin's
-  door for server code (`SpeechDoors`), so no address or token ever reaches the lab, a page or a worker. A lab made where
-  none applies (a place that takes none from above) gets one of its own, on this machine: it shares the Pi's one speech
-  server and its models.
-  - Whoever holds Play on the robot talks to it, as before; the lab checks that, nobody needs a role in Global.
-  - While voice isn't set up on the Pi, the child reads that the robot can't hear or talk yet and to ask their parents;
-    the Robot tab says so too, with the way to set it up for an Admin of Global, whom it names to everyone else. Only an
-    Admin of Global accepts the voices' licence, also for a lab's own service.
-  - Without the Voice mode plugin the lab works in the chat, its robot silent.
-  - Labs made before this had an address and a token each. The next start drops both by itself (`retired.ts`); the old
+- **The robot's voice** comes from the Voice mode plugin (`badlogic.voice`,
+  [pi-roam-voice](https://github.com/badlogic/pi-roam-voice)), where it is installed. The lab doesn't need it: without it the
+  robot works in the chat, the child sees a quiet face and the games, and the Robot tab says in one line how to get voice.
+  - With it, each lab is given a Speech service of its own (that plugin's thing), once: right after the lab is made, or, for a
+    lab made before, as soon as the plugin is there. Its first model and voice fit the robot's language; the parent changes
+    them in the Robot tab. A parent who deletes it has the nearest one above speak instead, in the end Global's.
+  - The speech server, its downloads and its models are the Pi's, set up once in Global.
+  - The lab finds the plugin at run time (`voice-door.ts`: its door for server code, by name and version). No address or
+    token reaches the lab, a page or a worker, and the page names no voice. Nothing of it is imported or required.
+  - Whoever holds Play on the robot talks to it; the lab checks that.
+  - Labs made before this had an address and a token each. The next start deletes both by itself (`retired.ts`); the old
     things are fixed in their labs, so they stay, with nothing in them and shown to nobody.
 - **Agents set a lab up** (`demo__gamelab__lab__make`, at Admin of the place): the lab with all of the robot's
-  settings; then `demo__gamelab__robot__settings`, `__configure`, `__voices` change it.
+  settings; then `demo__gamelab__robot__settings`, `__configure` change it.
 - **The app** (`demo.gamelab.app`) shows different things depending on who reads it:
   - **Child** (Participant): the robot (a round face with two glowing eyes that follow the voice: listening, hearing,
     thinking, speaking), what he said, and his games as big buttons. The voice (p2's voice pipeline, `voice/`) starts
@@ -54,7 +52,7 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 - **The agents' tools come from sets**, a switch per tool, in Settings → Things → Agent tools. One of each is at Global
   with every tool on; a place overrides or disables them, and a closed place has none but its own:
   - **Robot tools** (`demo.gamelab.robot-tools`): the tools in `demo__gamelab__robot`. A lab's own have the games' tools on
-    and `settings`, `configure`, `voices` and "Agents in here can change this" off. The robot's prompt
+    and `settings`, `configure` and "Agents in here can change this" off. The robot's prompt
     promises only what is on: with `make` off it still changes and opens the games there are.
   - **Game lab tools** (`demo.gamelab.lab-tools`): `demo__gamelab__lab__make`.
 
@@ -79,9 +77,8 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
   - A relay script posts the game's errors to the app, which reports them to the robot for the agent's `errors` tool.
   - A controller plays it (`gamepad.ts`): its stick and buttons press arrow keys, Space, E and Enter, unless the game
     reads the controllers itself; the builder is told to make games that do, with a player for each controller.
-- **Voice**: `WS /x/demo.gamelab/room/<lab>/<robot>` (single-use address) is bridged to the voice room of the Speech
-  service that applies
-  (room `p2-gamelab-<robot>`). The speaker is the person holding Play, and the socket closes when they lose it.
+- **Voice**: `WS /x/demo.gamelab/room/<lab>/<robot>` (single-use address) is bridged to a voice room of the lab's
+  Speech service (room `p2-gamelab-<robot>`). The speaker is the person holding Play, and the socket closes when they lose it.
 
 ## Files
 
@@ -90,11 +87,13 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 | `plugin.json` | the plugin's name, version and listing on the Plugins page |
 | `plugin.ts`, `messages.ts` | the name maker and the texts (en, de) |
 | `contract.ts` | the kinds, the app, the routes, the schemas |
-| `store.ts` | the tables: robots, games, what old labs' speech services kept |
+| `store.ts` | the tables: robots, games, the labs given a Speech service, what old labs' speech services kept |
 | `retired.ts` | drops that, and serves the old kinds empty |
-| `server.ts` | the kinds' servers, the lab's making and its session, the game route, the CSP |
+| `server.ts` | the kinds' servers, the lab's making, its session and its Speech service, the game route, the CSP |
 | `gamepad.ts` | the script that turns a controller into keys in a game |
-| `speech.ts` | the Speech service that applies at a lab, through the voice plugin's door |
+| `voice-door.ts` | the Voice mode plugin's door as the lab uses it |
+| `speech.ts` | gives each lab its Speech service, once; the one that applies at a lab |
+| `voice-state.ts` | whether the robot can hear and speak, on the page |
 | `voice.ts` | the voice room's bridge |
 | `worker.ts` | the agents' tools (a lab's make, the robot's games and settings), given through their sets, and the robot's prompt section |
 | `web.tsx` | the page's registrations |
@@ -108,7 +107,7 @@ A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), appl
 | `kid-view.tsx` | the child's screen, the face, the voice hook |
 | `fullscreen.ts` | the child's screen in the browser's full screen |
 | `game-frame.tsx` | a game in a sandboxed frame |
-| `robot-settings.tsx`, `speech-parts.tsx` | the robot's Settings part; its voice in the Robot tab |
+| `robot-settings.tsx`, `robot-voice.tsx` | the robot's Settings part; its voice in the Robot tab |
 | `voice/` | p2's voice pipeline, ported (engine, barge-in, playback, interruption, transcripts, protocol) |
 
 Type check: `/home/badlogic/.cache/gamelab-tc/check.sh` (a copy of this folder beside p4-live's node_modules).

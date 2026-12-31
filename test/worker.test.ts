@@ -1,10 +1,10 @@
 // The game lab's tools and the robot's prompt with an agent on a faux model (`testHarness`, only `/v1*` imports): a
-// setup agent (Admin at Pi) makes a lab with its robot's settings and its speech service's address and token, then
-// reads and changes them, the token kept in Secrets; a robot in the agent's session (as a lab's comes down to its
+// setup agent (Admin at Pi) makes a lab with its robot's settings, then
+// reads and changes them; a robot in the agent's session (as a lab's comes down to its
 // session), the prompt section that makes the main agent the child's robot handing the games' work to a builder
 // subagent (and tells the builder how to make them), and a script that makes a game, opens it on the child's screen,
 // edits it exactly once, reads it, lists it, and closes it; an edit whose text isn't in the page is refused with what
-// to do. The tools come from three sets seeded in Pi, under the names they had; a lab's own robot tools (closed to
+// to do. The tools come from two sets seeded in Pi, under the names they had; a lab's own robot tools (closed to
 // things from above, as in a closed lab) give the games' tools alone, and the robot promises only what is switched on.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
@@ -38,15 +38,15 @@ import {
 	RobotToolsKind,
 } from "../contract.ts";
 import { LabStore } from "../store.ts";
-import { LAB, VOICE } from "./plugin-copy.ts";
+import { LAB } from "./plugin-copy.ts";
 import { LABS, ROBOTS } from "../worker.ts";
 
 
 let t: TestServer;
 let h: TestHarness;
 beforeEach(async () => {
-	t = await testServer({ plugins: [LAB, VOICE, TEST_MODEL_PROVIDER] }, context);
-	h = await testHarness(t, { plugins: [LAB, VOICE] }, context);
+	t = await testServer({ plugins: [LAB, TEST_MODEL_PROVIDER] }, context);
+	h = await testHarness(t, { plugins: [LAB] }, context);
 	// The tools come from the sets seeded in Pi, which the session's worker holds a moment later.
 	for (const { name } of [RobotToolsKind, LabToolsKind]) {
 		const { thing } = await t.host.get(OneThing, { kind: name }, context);
@@ -73,7 +73,7 @@ async function robotHere(): Promise<string> {
 				{
 					workspace: h.workspace,
 					name: "Robot",
-					input: { robot: "Robo", child: "Leo", age: 8, language: "de", voice: null, sources: [...DEFAULT_SOURCES], model: null },
+					input: { robot: "Robo", child: "Leo", age: 8, language: "de", sources: [...DEFAULT_SOURCES], model: null },
 					by: { kind: "person", person: (me as { person: PersonId }).person },
 				},
 				ctx,
@@ -114,7 +114,7 @@ it("gives every tool under the name it had, in a line per namespace of every req
 	assert.deepEqual(await toolsNow(), {
 		lab: ["make"],
 		lab_tools: own,
-		robot: [...GAMES, "configure", "settings", "voices"].sort(),
+		robot: [...GAMES, "configure", "settings"].sort(),
 		robot_tools: own,
 	});
 	const lines = h.sections().get("codemode")!.split("\n").filter((line) => line.includes("demo__gamelab__"));
@@ -258,11 +258,6 @@ it("makes, opens, edits, reads, lists and closes a game from a script; an edit o
 
 it("sets a lab up as a setup agent: the robot's settings", async () => {
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-	// Pi's file vault is seeded when its kind registers: the token waits for it.
-	await eventually(
-		() => t.host.root(async (ctx) => (await ctx.get(OneThing, { kind: "pi.secrets.file" as KindName })).thing.value, context),
-		(vault) => vault !== "",
-	);
 	const me = { kind: "person", person: (await owner(t, context)).person } as const;
 	const store = await thingsStore(t.host, context);
 	await store.setRole({ workspace: pi, party: { kind: "agent", session: sessionOf(h.workspace) }, role: "admin", source: me, by: me }, context);
@@ -274,7 +269,7 @@ it("sets a lab up as a setup agent: the robot's settings", async () => {
 						"const made = await tools.demo__gamelab__lab__make({ workspace: " +
 						JSON.stringify(pi) +
 						', name: "Leo\'s lab", child: "Leo", age: 6, language: "en", robot: "Bolt", sources: ["unpkg.com"] }); ' +
-						'await tools.demo__gamelab__robot__configure({ robot: made.robot, age: 7, voice: { engine: "kokoro", voice: "af", speed: 1.1 } }); ' +
+						'await tools.demo__gamelab__robot__configure({ robot: made.robot, age: 7 }); ' +
 						"const settings = await tools.demo__gamelab__robot__settings({ robot: made.robot }); " +
 						"return { ...made, settings };",
 				}),
@@ -293,7 +288,6 @@ it("sets a lab up as a setup agent: the robot's settings", async () => {
 		child: "Leo",
 		age: 7,
 		language: "en",
-		voice: { engine: "kokoro", voice: "af", speed: 1.1 },
 		sources: ["unpkg.com"],
 	});
 });

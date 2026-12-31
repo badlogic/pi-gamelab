@@ -1,7 +1,7 @@
 // The game lab for the agents. Their tools come from two sets, each tool while its switch is on: a lab's make through
 // the Game lab tools (`demo__gamelab__lab__make`: the lab with its robot's settings, for a setup agent at Admin); the
 // tools over a robot through the Robot tools, in the code-mode namespace `demo__gamelab__robot` (the games: list, read,
-// make, rewrite, edit, undo, open, close, errors; the settings: settings, configure, voices: each opens the robot for
+// make, rewrite, edit, undo, open, close, errors; the settings: settings, configure: each opens the robot for
 // its call, as the agents, with the tick it needs). And a part on the robot the robot's session holds (it comes down from
 // the lab: the agents' Participant gives Play and Make games) whose prompt section splits the session in two: the main
 // conversation is the child's robot (who it talks to, in which language, out loud; it hands every game's work to a
@@ -61,8 +61,6 @@ import {
 	RobotToolsKind,
 	SOURCES_MAX,
 	SourceHost,
-	VoiceChoice,
-	Voices,
 } from "./contract.ts";
 
 /** Where a robot's id comes from, as the tools' descriptions say it. */
@@ -93,7 +91,7 @@ export default defineFacet((_host, self) => {
 	switchedTools(
 		self,
 		RobotToolsKind,
-		[list, read, make, rewrite, edit, undo, open, close, errors, settings, configure, voices],
+		[list, read, make, rewrite, edit, undo, open, close, errors, settings, configure],
 		ROBOTS,
 	);
 	switchesTools(self, RobotToolsKind, {
@@ -112,12 +110,11 @@ function makeLab(here: SessionObjects["here"]) {
 		description:
 			`Makes a game lab right below a place (${WORKSPACE_FROM}) for a child: \`child\` their name, \`age\` (0 or ` +
 			"left out: not given), `language` the ISO 639-1 code the robot speaks (de when left out), `robot` its name " +
-			"(Robo), `voice` the speech service's voice (from demo__gamelab__robot__voices once it is made; the service's " +
-			`default when left out), \`sources\` the hosts a game may load from (${DEFAULT_SOURCES.join(", ")}), ` +
+			`(Robo), \`sources\` the hosts a game may load from (${DEFAULT_SOURCES.join(", ")}), ` +
 			"`model` what the robot's session starts with (the nearest session defaults' when left out). The lab comes " +
 			"with its Robot, Robot rules, Robot tools and coding tools off; its robot's session follows by itself. The robot " +
-			"speaks through the Speech service that applies there (Voice mode's, in Global); a lab in a place that takes none " +
-			"from above gets one of its own.  Invite the child with pi__things__workspace__invite (role participant). Needs Admin at the " +
+			"speaks where the Voice mode plugin is installed: the lab gets a Speech service of its own (its model and voice are " +
+			"that thing's settings); else it works in the chat. Invite the child with pi__things__workspace__invite (role participant). Needs Admin at the " +
 			`place. Answers \`{ workspace, robot }\`. ${MAKER_NOTE}`,
 		parameters: obj({
 			workspace: WorkspaceId,
@@ -126,7 +123,6 @@ function makeLab(here: SessionObjects["here"]) {
 			age: opt(int({ min: 0, max: 18 })),
 			language: opt(Language),
 			robot: opt(RobotName),
-			voice: opt(union([VoiceChoice, nul()])),
 			sources: opt(arr(SourceHost, { max: SOURCES_MAX })),
 			model: opt(ModelChoiceOrNull),
 		}),
@@ -158,7 +154,7 @@ const settings = defineTool({
 	name: agentTool(RobotKind.name, "settings"),
 	description:
 		`A robot's settings (${ROBOT_FROM}, or demo__gamelab__lab__make's answer): its name, the child, age, language, ` +
-		"voice and the hosts a game may load from. Answers them.",
+		"and the hosts a game may load from. Answers them.",
 	parameters: obj(Robot),
 	structuredOutputSchema: LabSettings,
 	replay: "safe",
@@ -177,8 +173,8 @@ const configure = defineTool({
 	name: agentTool(RobotKind.name, "configure"),
 	description:
 		"Changes a robot's settings (the robot from demo__gamelab__lab__make's answer or settings); each one left out " +
-		"stays: `robot` its name, `child`, `age` (0: not given), `language` (ISO 639-1), `voice` (from voices; null: " +
-		"the service's default), `sources` the hosts a game may load from (the whole list). Needs Admin at the lab. " +
+		"stays: `robot` its name, `child`, `age` (0: not given), `language` (ISO 639-1), " +
+		"`sources` the hosts a game may load from (the whole list). Its voice is the lab's Speech service's. Needs Admin at the lab. " +
 		"Answers `{}`.",
 	parameters: obj({
 		...Robot,
@@ -186,7 +182,6 @@ const configure = defineTool({
 		child: opt(str({ min: 1, max: 60 })),
 		age: opt(int({ min: 0, max: 18 })),
 		language: opt(Language),
-		voice: opt(union([VoiceChoice, nul()])),
 		sources: opt(arr(SourceHost, { max: SOURCES_MAX })),
 	}),
 	structuredOutputSchema: obj({}),
@@ -198,19 +193,6 @@ const configure = defineTool({
 				return {};
 			}, context),
 		),
-});
-
-/** demo__gamelab__robot__voices: the voices of the robot's speech service. */
-const voices = defineTool({
-	name: agentTool(RobotKind.name, "voices"),
-	description:
-		"The voices a robot can have, those of the Speech service that applies at its lab (with the languages they speak), " +
-		"and the default; null while voice isn't set up on this Pi. Needs Admin at the lab.",
-	parameters: obj(Robot),
-	structuredOutputSchema: union([Voices, nul()]),
-	replay: "safe",
-	execute: async ({ robot }, _api, context) =>
-		answered(await chord(async (ctx) => (await getThingWith(RobotKind, robot, "configure", ctx)).voices({}, ctx), context)),
 });
 
 /** demo__gamelab__robot__list: the child's games, a page at a time. */

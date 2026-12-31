@@ -1,6 +1,7 @@
 // The game lab's store on the server (`LabStore`): one row per robot (its lab, its session, its settings, the game
 // on the child's screen, the model its session starts with), one row per game (its page, the page before its last
-// change, whether the child sees it, the errors it reported). The rows of labs' own speech services, which there are
+// change, whether the child sees it, the errors it reported), and one row per lab that was given a Speech service of its
+// own (`speech.ts`). The rows of labs' own speech services, which there are
 // no more, are only dropped. Keyed by the things' ids (the things themselves are the things layer's). Server code of
 // this plugin only: it checks no caller (the things layer admits them).
 
@@ -13,6 +14,7 @@ import {
 	epochPlus,
 	eq,
 	type FacetHost,
+	gt,
 	int,
 	invalid,
 	json,
@@ -20,21 +22,53 @@ import {
 	method,
 	NO_TIME,
 	nul,
+	num,
 	obj,
 	type PiRoamPrincipal,
 	queries,
 	query,
+	type Static,
 	str,
 	type Tx,
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
-import { ERRORS_MAX, ErrorLine, GameId, LabSettings, RobotId } from "./contract.ts";
+import {
+	ERRORS_MAX,
+	ErrorLine,
+	GameId,
+	LabSettings,
+	Language,
+	RobotId,
+	RobotName,
+	SOURCES_MAX,
+	SourceHost,
+} from "./contract.ts";
 import { gamelabPlugin } from "./plugin.ts";
 
 /** A game's id as a column holds it (a column takes no bounds; `GameId` checks them where ids come in). */
 const GameColumn = str<GameId>();
+
+/**
+ * A robot's settings as its column keeps them: with the voice a lab once named for itself, which nothing reads any more
+ * (`null` from now on; the column's shape is stored data, so it stays).
+ */
+const SettingsColumn = obj({
+	robot: RobotName,
+	child: str({ min: 1, max: 60 }),
+	age: int({ min: 0, max: 18 }),
+	language: Language,
+	voice: union([
+		obj({
+			engine: str({ min: 1, max: 64, pattern: "^[A-Za-z0-9_-]+$" }),
+			voice: str({ min: 1, max: 64, pattern: "^[A-Za-z0-9_-]+$" }),
+			speed: num({ min: 0.5, max: 2 }),
+		}),
+		nul(),
+	]),
+	sources: arr(SourceHost, { max: SOURCES_MAX }),
+});
 
 /** A robot as stored: `session` and `showing` are `""` for none (index and key columns are never optional). */
 const StoredRobot = obj({
@@ -72,7 +106,12 @@ export const LabStore = gamelabPlugin.local("store", {
 	version: 2,
 	params: {},
 	members: {
-		robots: queries(StoredRobot, { one: obj({ robot: RobotId }), inWorkspace: obj({ workspace: WorkspaceId }) }),
+		robots: queries(StoredRobot, {
+			one: obj({ robot: RobotId }),
+			inWorkspace: obj({ workspace: WorkspaceId }),
+			/** Every robot, by id, those after `after` ("": from the first). */
+			after: obj({ after: str() }),
+		}),
 		games: queries(StoredGame, { ofRobot: obj({ robot: RobotId }), before: obj({ robot: RobotId, before: EpochMs }) }),
 		/** What the retired speech services kept, until it is dropped (`retired.ts`). */
 		speeches: queries(StoredSpeech, { all: obj({}) }),
@@ -100,8 +139,14 @@ export const LabStore = gamelabPlugin.local("store", {
 		errors: method(obj({ robot: RobotId, game: GameId }), arr(str())),
 		clearErrors: method(obj({ robot: RobotId, game: GameId })),
 		clearSpeech: method(obj({ speech: str() })),
+		/** Whether a lab was given a Speech service of its own, and that it was. */
+		wasGiven: method(obj({ workspace: WorkspaceId }), bool()),
+		setGiven: method(obj({ workspace: WorkspaceId })),
 	},
 });
+
+/** A robot's settings without what its column only keeps. */
+const settingsOf = ({ voice: _, ...settings }: Static<typeof SettingsColumn>): LabSettings => settings;
 
 /** One row per robot. Index `by_workspace`: a lab's robot (one per lab). */
 const Robots = gamelabPlugin.table("robots", {
@@ -111,7 +156,7 @@ const Robots = gamelabPlugin.table("robots", {
 		workspace: WorkspaceId,
 		session: str(),
 		showing: str(),
-		settings: json(LabSettings, { version: 1 }),
+		settings: json(SettingsColumn, { version: 1 }),
 		startModel: json(ModelChoiceOrNull, { version: 1 }),
 	},
 	key: ["robot"],
@@ -148,12 +193,20 @@ const Speeches = gamelabPlugin.table("speeches", {
 });
 
 
+/** One row per lab that was given a Speech service of its own: once, also when a parent deleted it since. */
+const Given = gamelabPlugin.table("speech-given", {
+	version: 1,
+	columns: { workspace: WorkspaceId },
+	key: ["workspace"],
+});
+
 /** Serves `LabStore` on `host`. */
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(LabStore, (_params, self) => {
 		const robots = self.table(Robots);
 		const games = self.table(Games);
 		const speeches = self.table(Speeches);
+		const given = self.table(Given);
 		/** When a game changed now is: now, or just after the robot's last change (`updatedAt` unique per robot). */
 		const nextAt = async (tx: Tx, robot: RobotId): Promise<EpochMs> => {
 			const last = query(Games)
@@ -183,7 +236,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						workspace,
 						session,
 						showing,
-						settings,
+						settings: settingsOf(settings),
 						startModel,
 					}),
 					reads: ["robot", "workspace", "session", "showing", "settings", "startModel"],
@@ -194,6 +247,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					// Index `by_workspace`.
 					inWorkspace: ({ workspace }: { workspace: WorkspaceId }) =>
 						query(Robots).where((row) => eq(row.workspace, workspace)),
+					// The key.
+					after: ({ after }: { after: string }) =>
+						query(Robots)
+							.where((row) => gt(row.robot, after as RobotId))
+							.orderBy((row) => row.robot, "asc"),
 				},
 			),
 			games: self.queries(
@@ -235,7 +293,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			),
 			putRobot: ({ robot, workspace, settings, startModel }, ctx) =>
 				self.tx(async (tx) => {
-					tx.put(robots, { robot, workspace, session: "", showing: "", settings, startModel });
+					tx.put(robots, { robot, workspace, session: "", showing: "", settings: { ...settings, voice: null }, startModel });
 					return null;
 				}, ctx),
 			setSession: ({ robot, session }, ctx) =>
@@ -253,12 +311,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			setSettings: ({ robot, settings }, ctx) =>
 				self.tx(async (tx) => {
 					await robotRow(tx, robot);
-					tx.update(robots, { robot }, { settings });
+					tx.update(robots, { robot }, { settings: { ...settings, voice: null } });
 					return null;
 				}, ctx),
 			clearRobot: ({ robot }, ctx) =>
 				self.tx(async (tx) => {
-					tx.deleteWhere(games, (row) => eq(row.robot, robot));
+					const row = await tx.get(robots, { robot });
+					if (row !== undefined) tx.delete(given, { workspace: row.workspace });
+					tx.deleteWhere(games, (each) => eq(each.robot, robot));
 					tx.delete(robots, { robot });
 					return null;
 				}, ctx),
@@ -369,6 +429,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			clearSpeech: ({ speech }, ctx) =>
 				self.tx(async (tx) => {
 					tx.delete(speeches, { speech });
+					return null;
+				}, ctx),
+			wasGiven: ({ workspace }, ctx) => self.tx(async (tx) => (await tx.get(given, { workspace })) !== undefined, ctx),
+			setGiven: ({ workspace }, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(given, { workspace });
 					return null;
 				}, ctx),
 		};

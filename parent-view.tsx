@@ -88,7 +88,7 @@ export function ParentView({
 			/>
 		);
 	const games = <GamesPanel configure={configure} gameHref={gameHref} held={held} onMore={onMore} />;
-	const robotPanel = <RobotPanel child={settings.child} lab={lab} robot={robot} />;
+	const robotPanel = <RobotPanel child={settings.child} lab={lab} play={configure} robot={robot} />;
 	const sheetGame = sheet === undefined ? undefined : list.rows.find((row) => row.game === sheet);
 	return (
 		<Container className={styles.parent} data-parent="" width="full">

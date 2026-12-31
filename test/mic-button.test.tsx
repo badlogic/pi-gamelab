@@ -1,36 +1,44 @@
 // The child's microphone button (`kid-view.tsx`): off, no sound leaves the page and the robot says so; on, it does
-// again. The robot is a snapshot of a held object of Pi's (`MyMarks`) with the one call the screen makes;
+// again. While the robot has no voice, its face and games alone: no word of it, the microphone never asked for; it
+// listens by itself once it has one. The robot is a snapshot of a held object of Pi's (`MyMarks`) with the calls the screen makes;
 // the microphone and the voice room are stand-ins.
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { MyMarks } from "@earendil-works/pi-roam/v1";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
+import { waitFor } from "@testing-library/dom";
 import { useMemo } from "react";
 import { KidView } from "../kid-view.tsx";
+import type { VoiceState } from "../contract.ts";
 import type { Play, RobotHeld } from "../robot-held.ts";
-
-const ROOM = "/mic-button-room";
+import { ROOM, standInMicrophone, standInRoom } from "./stand-in-audio.ts";
 
 /** The robot as the screen reads it: no games, no session yet. */
 const HELD = {
-	data: { settings: { language: "en" }, games: { rows: [], moreAfter: false }, session: null, showing: null },
+	data: { settings: { language: "en", robot: "Robo" }, games: { rows: [], moreAfter: false }, session: null, showing: null },
 } as unknown as RobotHeld;
 
-function Screen() {
+/** The child's screen over a robot whose voice is as `voice` says at each ask. */
+function Screen({ voice }: { readonly voice: () => VoiceState }) {
 	const hold = useHeld(MyMarks, {}, []);
 	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
-	// The screen asks this robot for its room's address only; the rest of Play is never reached.
-	const play = useMemo(() => plain && ({ ...plain, voiceUrl: async () => ({ url: ROOM }) } as unknown as Play), [plain]);
+	// The screen asks this robot for its voice only; the rest of Play is never reached.
+	const play = useMemo(
+		() => plain && ({ ...plain, voiceState: async () => ({ state: voice() }), voiceUrl: async () => ({ url: ROOM }) } as unknown as Play),
+		[plain, voice],
+	);
 	return play === undefined ? null : <KidView held={HELD} play={play} />;
 }
 
+const ready = (): VoiceState => "ready";
+
 // Mario, 2026-12-25: a boy talks while he plays, and the robot takes it as said to it.
 it("sends no sound while the microphone is off, and sends it again once it is on", async () => {
-	const speak = standInMicrophone();
+	const { speak } = standInMicrophone();
 	const sent = standInRoom();
 	const page = await componentPage({ as: "participant" });
-	page.render(<Screen />);
+	page.render(<Screen voice={ready} />);
 	await page.screen.findByText("I'm listening");
 	const mic = page.screen.getByRole("button", { name: "Microphone" });
 	speak();
@@ -48,63 +56,31 @@ it("sends no sound while the microphone is off, and sends it again once it is on
 	page.render(null);
 });
 
-/** A microphone the case speaks into: each call of what it answers is one frame of sound. */
-function standInMicrophone(): () => void {
-	type Processor = { onaudioprocess: ((event: unknown) => void) | null };
-	let microphone: Processor | undefined;
-	const track = { stop: () => {}, applyConstraints: async () => {}, getSettings: () => ({}) };
-	const node = { connect: () => {}, disconnect: () => {} };
-	Object.defineProperty(navigator, "mediaDevices", {
-		value: {
-			getUserMedia: async () => ({ getAudioTracks: () => [track], getTracks: () => [track] }),
-			enumerateDevices: async () => [],
-			addEventListener: () => {},
-			removeEventListener: () => {},
-		},
-	});
-	Object.assign(globalThis, {
-		AudioContext: class {
-			state = "running";
-			sampleRate = 48_000;
-			destination = {};
-			onstatechange = null;
-			createMediaStreamSource() {
-				return node;
-			}
-			createScriptProcessor() {
-				const processor = { ...node, onaudioprocess: null };
-				microphone = processor;
-				return processor;
-			}
-			async resume() {}
-			async close() {}
-		},
-	});
-	const samples = new Float32Array(1024).fill(0.1);
-	return () => microphone?.onaudioprocess?.({ inputBuffer: { sampleRate: 48_000, getChannelData: () => samples } });
-}
-
-/** The voice room (`ROOM`): opens, answers nothing, counts the sound frames sent to it. Other sockets are real. */
-function standInRoom(): { frames: number } {
-	const sent = { frames: 0 };
-	const Real = WebSocket;
-	class Room {
-		readyState: number = Real.CONNECTING;
-		onopen: (() => void) | null = null;
-		constructor() {
-			setTimeout(() => {
-				this.readyState = Real.OPEN;
-				this.onopen?.();
-			});
-		}
-		send(data: unknown) {
-			if (typeof data !== "string") sent.frames++;
-		}
-		close() {}
-	}
-	globalThis.WebSocket = new Proxy(Real, {
-		construct: (target, args: [string | URL, (string | string[])?]) =>
-			String(args[0]).endsWith(ROOM) ? new Room() : new target(...args),
-	});
-	return sent;
-}
+it("is quiet while the robot has no voice, asks for no microphone, and listens by itself once it has one", async () => {
+	const microphone = standInMicrophone();
+	const room = standInRoom();
+	let state: VoiceState = "missing";
+	let asked = 0;
+	const voice = () => {
+		asked++;
+		return state;
+	};
+	const page = await componentPage({ as: "participant" });
+	page.render(<Screen voice={voice} />);
+	await page.screen.findByRole("button", { name: "Robo" });
+	await waitFor(() => assert.ok(asked > 0, "the robot's voice asked"));
+	const words = () => document.querySelector("[data-phase]")!.textContent;
+	assert.equal(words(), "");
+	// A tap on the face starts nothing either.
+	await page.user.click(page.screen.getByRole("button", { name: "Robo" }));
+	assert.deepEqual([words(), page.screen.queryByRole("button", { name: "Microphone" }), microphone.asked()], ["", null, 0]);
+	state = "ready";
+	await page.screen.findByText("I'm listening", undefined, { timeout: 15_000 });
+	assert.equal(microphone.asked(), 1);
+	// The speech server goes (its plugin removed): quiet again, the microphone let go.
+	state = "missing";
+	room.close(1013);
+	await waitFor(() => assert.equal(words(), ""));
+	assert.deepEqual([page.screen.queryByRole("button", { name: "Microphone" }), microphone.open()], [null, 0]);
+	page.render(null);
+});

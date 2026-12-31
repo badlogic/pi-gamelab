@@ -1,15 +1,12 @@
 // The game lab on a real test server (only `/v1*` imports and the voice plugin's contract, as a third party tests), the
-// voice plugin beside it: a lab made by a parent comes with its Robot, its Robot rules, its own Robot tools (there also
-// once the lab is closed) and its coding tools off; it uses the Speech service that applies (Global's), and has one of
-// its own only where none does; right after it has its robot session, where no AGENTS.md files or session defaults from
+// Voice mode plugin's stand-in beside it (`fake-voice/`): a lab made by a parent comes with its Robot, its Robot rules,
+// its own Robot tools (there also once the lab is closed) and its coding tools off; right after it has a Speech service
+// of its own, whose room the child's voice is bridged to, and its robot session, where no AGENTS.md files or session defaults from
 // Pi reach; the game route serves a game's page in its sandbox (its CSP: an opaque origin, loads from the allowed
-// hosts, nothing sent, framed by the page's origin) to who may play it, a hidden one only to the parent; the sample
-// route answers the parent (synthesized once, then kept) and refuses the child. The speech server is a fake pi-speech
-// on loopback.
+// hosts, nothing sent, framed by the page's origin) to who may play it, a hidden one only to the parent.
 import assert from "node:assert/strict";
-import { createServer, type Server } from "node:http";
+import { once } from "node:events";
 import { after, before, describe, it } from "node:test";
-import { tmpdir } from "node:os";
 import {
 	BACKGROUND_CONTEXT as context,
 	type Context,
@@ -22,12 +19,11 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { owner, person, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { person, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
 import {
 	GAME_PATH,
 	type GameId,
@@ -37,18 +33,17 @@ import {
 	LabToolsKind,
 	RobotKind,
 	RobotToolsKind,
-	SAMPLE_PATH,
 } from "../contract.ts";
+import { WebSocketServer } from "ws";
 import { GAMEPAD_KEYS } from "../gamepad.ts";
-import { type SpeechId, SpeechKind, VoiceService } from "badlogic-voice/contract";
 import { gameFrameHeaders } from "../server.ts";
 import { LabStore } from "../store.ts";
+import { fakeVoice } from "./fake-voice.ts";
 import { LAB, VOICE } from "./plugin-copy.ts";
 
+/** The Voice mode plugin's Speech service kind. */
+const SPEECH = "badlogic.voice.speech" as KindName;
 
-/** The fake speech service: its voices, and each `/speak` counted. */
-let speech: Server;
-let speeches = 0;
 let t: TestServer;
 let parent: PiRoamPrincipal;
 let child: PiRoamPrincipal;
@@ -57,37 +52,8 @@ let lab: WorkspaceId;
 let robot: RobotId;
 let session: string;
 let pi: WorkspaceId;
-/** Pi's own Speech service. */
-let pis: SpeechId;
 
 before(async () => {
-	speech = createServer((request, response) => {
-		const json = (value: unknown) => {
-			response.setHeader("Content-Type", "application/json");
-			response.end(JSON.stringify(value));
-		};
-		if (request.url === "/health") return json({ ok: true, server: "pi-speech", version: "0.2.0", api: 1 });
-		if (request.url === "/models") return json({ state: "ready", done: 1, total: 1, error: null });
-		if (request.url === "/voices") {
-			response.setHeader("Content-Type", "application/json");
-			response.end(
-				JSON.stringify({
-					engines: [{ id: "supertonic", name: "Supertonic 3", voices: [{ id: "supertonic-F1", name: "Female 1" }], languages: [{ id: "de", name: "Deutsch" }] }],
-					default: { engine: "supertonic", voice: "supertonic-F1", language: "de" },
-				}),
-			);
-			return;
-		}
-		if (request.url === "/speak" && request.headers.authorization === "Bearer sts-test-token") {
-			speeches += 1;
-			response.setHeader("Content-Type", "audio/wav");
-			response.end(Buffer.from("RIFF-fake-wav"));
-			return;
-		}
-		response.statusCode = 401;
-		response.end();
-	});
-	await new Promise<void>((resolve) => speech.listen(0, "127.0.0.1", resolve));
 	t = await testServer({ plugins: [LAB, VOICE] }, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	// Pi's file vault is seeded when its kind registers: secrets wait for it.
@@ -96,13 +62,6 @@ before(async () => {
 		(vault) => vault !== "",
 	);
 	parent = await person(t, { name: "Mario", in: [pi], role: "editor" }, context);
-	// Voice is set up for the Pi as its admin does it: Global's Speech service at an address.
-	const port = (speech.address() as { port: number }).port;
-	pis = await eventually(
-		() => t.host.root(async (ctx) => (await ctx.get(OneThing, { kind: SpeechKind.name })).thing.value as SpeechId, context),
-		(thing) => thing !== "",
-	);
-	await setUpVoice(`http://127.0.0.1:${port}`);
 	lab = await t.host.root(
 		async (ctx) =>
 			(
@@ -127,18 +86,7 @@ before(async () => {
 
 after(async () => {
 	await t?.close(context);
-	speech?.close();
 });
-
-/** Global's Speech service at `url`, with the fake's token, as the machine's owner sets it. */
-async function setUpVoice(url: string): Promise<void> {
-	const me = await owner(t, context);
-	await (await t.client(me, context)).root(async (ctx) => {
-		const ref = await ctx.get(SpeechKind.contract, { workspace: pi, thing: pis });
-		await ref.setUrl!({ url }, ctx);
-		await ref.setToken!({ token: "sts-test-token" }, ctx);
-	}, context);
-}
 
 /** Polls `read` until `done` holds (10 s at most). */
 async function eventually<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
@@ -197,14 +145,10 @@ function by(who: PiRoamPrincipal) {
 }
 
 describe("a lab", () => {
-	it("is made with its robot, its rules and its coding tools off, uses Global's Speech service, and has its session after", async () => {
+	it("is made with its robot, its rules and its coding tools off, and has its session after", async () => {
 		assert.deepEqual(
 			(await listed(lab, RobotKind.name)).map(({ name, above }) => ({ name, above })),
 			[{ name: "Robot", above: false }],
-		);
-		assert.deepEqual(
-			(await listed(lab, SpeechKind.name)).map(({ name, above }) => ({ name, above })),
-			[{ name: "Speech service", above: true }],
 		);
 		const tools = (await listed(lab, CodingToolsKind.name)).filter(({ hidden }) => !hidden);
 		assert.equal(tools.at(-1)?.above, false, "the lab's own coding tools apply there");
@@ -266,71 +210,93 @@ describe("a lab", () => {
 });
 
 describe("a lab's speech", () => {
-	/** A lab named `name` made in `workspace` by the parent. */
-	const make = (workspace: WorkspaceId, name: string) =>
-		t.host.root(
-			async (ctx) =>
-				(await makeWorkspace(await ctx.get(Things, {}), Lab, { workspace, name, input: { child: "Mia" }, by: by(parent) }, ctx))
-					.workspace,
-			context,
-		);
+	/** The Speech services living in `workspace` itself. */
+	const own = async (workspace: WorkspaceId) => (await listed(workspace, SPEECH)).filter((row) => !row.above);
+	const state = async (who: PiRoamPrincipal) => (await asHolder(who, (ref, ctx) => ref.voiceState!({}, ctx))).state;
+	/** The child's voice room: its socket, and how it closes. */
+	const room = async () => {
+		const { url } = await signedInRobot(child, (ref, ctx) => ref.voiceUrl!({}, ctx));
+		const socket = new WebSocket(`ws://127.0.0.1:${t.port}${url}`);
+		const closed = new Promise<CloseEvent>((resolve) => socket.addEventListener("close", resolve, { once: true }));
+		return { socket, closed };
+	};
 
-	it("gives the child the service's state and nothing to manage; the parent its voices, in the shape they always had", async () => {
-		const ticks = await (await t.client(child, context)).root(
-			async (ctx) => [...(await ctx.get(SpeechKind.contract, { workspace: lab, thing: pis })).granted],
-			context,
+	it("is a Speech service of the lab's own, given as it is made, for the child's language, by who made it", async () => {
+		await eventually(() => own(lab), (rows) => rows.length === 1);
+		assert.deepEqual(
+			fakeVoice.given.filter(({ workspace }) => workspace === lab),
+			[{ workspace: lab, language: "de", by: "person" }],
 		);
-		assert.ok(!ticks.includes("manage"), "the child doesn't manage it");
-		await assert.rejects(
-			(await t.client(child, context)).root(async (ctx) => (await ctx.get(VoiceService, {})).setUp(ctx), context),
-			/needs Manage/,
-		);
-		const voices = await asHolder(parent, (ref, ctx) => ref.voices!({}, ctx));
-		assert.deepEqual(voices, {
-			engines: [
-				{
-					id: "supertonic",
-					name: "Supertonic 3",
-					voices: [{ id: "supertonic-F1", name: "Female 1" }],
-					languages: [{ id: "de", name: "Deutsch" }],
-				},
-			],
-			default: { engine: "supertonic", voice: "supertonic-F1" },
-		});
 	});
 
-	it("is of a service of its own only where none applies, and that one takes no address or token to make", async () => {
-		const place = await t.host.root(
-			async (ctx) =>
-				(await makeWorkspace(await ctx.get(Things, {}), Project, { workspace: pi, name: "Closed", input: { folder: tmpdir() }, by: by(parent) }, ctx))
-					.workspace,
-			context,
-		);
-		const own = async (workspace: WorkspaceId) => (await listed(workspace, SpeechKind.name)).filter((row) => !row.above && !row.hidden).length;
-		assert.equal(await own(await make(place, "Open lab")), 0, "Global's applies");
-		await t.host.root(async (ctx) => {
-			await (await ctx.get(Workspace, { workspace: place })).setShowsThings!({ shown: false }, ctx);
-		}, context);
-		const closed = await make(place, "Closed lab");
-		assert.equal(await own(closed), 1);
-		assert.equal(await own(await make(closed === place ? place : pi, "Another")), 0);
-	});
-
-	it("closes the child's room, saying why, while voice isn't set up", async () => {
-		// What answers there is no pi-speech.
-		const other = createServer((_request, response) => response.writeHead(404).end());
-		await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
-		await setUpVoice(`http://127.0.0.1:${(other.address() as { port: number }).port}`);
+	it("stands without one where giving it fails, its robot's session made all the same", async () => {
+		fakeVoice.refuses = true;
 		try {
-			const { url } = await signedInRobot(child, (ref, ctx) => ref.voiceUrl!({}, ctx));
-			const socket = new WebSocket(`ws://127.0.0.1:${t.port}${url}`);
-			const closed = await new Promise<CloseEvent>((resolve) => socket.addEventListener("close", resolve, { once: true }));
-			assert.deepEqual([closed.code, closed.reason], [1013, "Voice isn't set up on this Pi"]);
-			assert.equal(await asHolder(parent, (ref, ctx) => ref.voices!({}, ctx)), null);
+			const made = await t.host.root(
+				async (ctx) =>
+					(await makeWorkspace(await ctx.get(Things, {}), Lab, { workspace: pi, name: "Refused", input: { child: "Mia" }, by: by(parent) }, ctx))
+						.workspace,
+				context,
+			);
+			await eventually(async () => fakeVoice.given.some(({ workspace }) => workspace === made), (asked) => asked);
+			const robotOf = () =>
+				t.host.root(async (ctx) => (await (await ctx.get(LabStore, {})).robots.inWorkspace.page({ workspace: made }, 1, ctx)).items[0], context);
+			assert.notEqual((await robotOf())?.session, "");
+			assert.deepEqual(await own(made), []);
 		} finally {
-			other.close();
-			await setUpVoice(`http://127.0.0.1:${(speech.address() as { port: number }).port}`);
+			fakeVoice.refuses = false;
 		}
+	});
+
+	it("bridges the child's room to the lab's own service, in the lab's language, and lets no voice be named", async () => {
+		const heard: string[] = [];
+		const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+		server.on("connection", (socket) => {
+			socket.send(JSON.stringify({ type: "welcome" }));
+			socket.on("message", (data, binary) => heard.push(binary ? `sound ${(data as Buffer).length}` : data.toString()));
+		});
+		await once(server, "listening");
+		fakeVoice.url = `ws://127.0.0.1:${(server.address() as { port: number }).port}`;
+		try {
+			const mine = await t.host.root(async (ctx) => {
+				const watch = await (await ctx.get(ThingsList, { workspace: lab, kind: SPEECH, from: "" })).list.watch(ctx);
+				await watch.stop();
+				return watch.value.rows.find((row) => row.from === null)!.thing;
+			}, context);
+			const { socket, closed } = await room();
+			await new Promise((resolve) => socket.addEventListener("message", resolve, { once: true }));
+			socket.send(JSON.stringify({ type: "config", voice: "another" }));
+			socket.send(new Uint8Array(640));
+			socket.send(JSON.stringify({ type: "reset" }));
+			await eventually(async () => heard.length, (count) => count >= 2);
+			assert.deepEqual(heard, ["sound 640", '{"type":"reset"}']);
+			const { person: id } = child as { person: PersonId };
+			assert.deepEqual(fakeVoice.rooms.at(-1), {
+				speech: mine,
+				room: `p2-gamelab-${robot}`,
+				person: { id, name: "Leo", language: "de" },
+			});
+			socket.close();
+			await closed;
+		} finally {
+			server.close();
+		}
+	});
+
+	it("tells the child's screen whether the robot has a voice, and closes the room while it has none", async () => {
+		assert.equal(await state(child), "ready");
+		for (const [speech, voice] of [
+			["downloading", "going"],
+			["starting", "going"],
+			["unasked", "unset"],
+			["failed", "unset"],
+		] as const) {
+			fakeVoice.state = speech;
+			assert.equal(await state(child), voice, speech);
+		}
+		const { closed } = await room();
+		assert.equal((await closed).code, 1013);
+		fakeVoice.state = "ready";
 	});
 });
 
@@ -392,22 +358,3 @@ describe("the game route", () => {
 	});
 });
 
-describe("the sample route", () => {
-	const query = "?voice=supertonic-F1&speed=1&language=de";
-
-	it("answers the parent through the robot, synthesizing a sample once and keeping it", async () => {
-		const before = speeches;
-		const first = await get(`${SAMPLE_PATH}/${lab}/${robot}${query}`, parent);
-		assert.equal(first.status, 200);
-		assert.equal(first.headers.get("content-type"), "audio/wav");
-		assert.equal(first.body, "RIFF-fake-wav");
-		assert.equal((await get(`${SAMPLE_PATH}/${lab}/${robot}${query}`, parent)).status, 200);
-		assert.equal(speeches - before, 1, "the second is the kept one");
-	});
-
-	it("refuses the child and a stranger, and a bad voice", async () => {
-		assert.equal((await get(`${SAMPLE_PATH}/${lab}/${robot}${query}`, child)).status, 403);
-		assert.equal((await get(`${SAMPLE_PATH}/${lab}/${robot}${query}`, stranger)).status, 403);
-		assert.equal((await get(`${SAMPLE_PATH}/${lab}/${robot}?voice=x y&speed=1`, parent)).status, 400);
-	});
-});
