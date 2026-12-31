@@ -9,7 +9,7 @@ import { messages } from "./plugin.ts";
 import type { Play } from "./robot-held.ts";
 import { useVoiceState } from "./voice-state.ts";
 
-/** The Voice mode plugin's Speech service kind, by its name: the lab doesn't need that plugin. */
+/** The Voice mode plugin's Speech service kind, by its name: nothing of that plugin's code is imported. */
 const SPEECH_KIND = { name: "badlogic.voice.speech" } as NonNullable<Parameters<typeof useThings>[1]>["kind"];
 
 /** The line for each state in which the robot has no voice. */
