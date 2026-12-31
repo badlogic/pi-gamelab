@@ -37,7 +37,6 @@ import {
 	type HeldThing,
 	MAKER_NOTE,
 	makeWorkspaceAsAgents,
-	type SessionObjects,
 	switchedTools,
 	switchesTools,
 	thingHarness,
@@ -79,63 +78,80 @@ export const ROBOTS = {
 		"Game lab: the games you make for the child (self-contained HTML pages) and the child's screen; a lab's robot " +
 		"settings.",
 };
+
+/**
+ * Each set's own make, config and switch. The Pi Roam 1.12.0 on npm lists them under the set's kind, by `description`; later
+ * ones put them in `namespace`, the set's tools', and take `makes` too. Each version reads its own fields; its types refuse
+ * the other's, hence `OwnTools`.
+ */
+type OwnTools = Parameters<typeof switchesTools>[2];
+const LAB_SET = {
+	description: "Game lab tools: whether the agents at and below their place set up game labs.",
+	namespace: LABS,
+	makes: "a lab",
+	names: LAB_SWITCHES,
+	seed: "Game lab tools",
+} as unknown as OwnTools;
+const ROBOT_SET = {
+	description: "Robot tools: which of the tools over a game lab's robot the agents at and below their place get.",
+	namespace: ROBOTS,
+	makes: "a game",
+	names: ROBOT_SWITCHES,
+	seed: "Robot tools",
+} as unknown as OwnTools;
+
 export default defineFacet((_host, self) => {
-	// Each set's own make, config and switch stand in its tools' namespace: no line more in every request.
-	switchedTools(self, LabToolsKind, ({ here }) => [makeLab(here)], LABS);
-	switchesTools(self, LabToolsKind, {
-		namespace: LABS,
-		makes: "a lab",
-		names: LAB_SWITCHES,
-		seed: "Game lab tools",
-	});
+	switchedTools(self, LabToolsKind, [makeLab], LABS);
+	switchesTools(self, LabToolsKind, LAB_SET);
 	switchedTools(
 		self,
 		RobotToolsKind,
 		[list, read, make, rewrite, edit, undo, open, close, errors, settings, configure],
 		ROBOTS,
 	);
-	switchesTools(self, RobotToolsKind, {
-		namespace: ROBOTS,
-		makes: "a game",
-		names: ROBOT_SWITCHES,
-		seed: "Robot tools",
-	});
+	switchesTools(self, RobotToolsKind, ROBOT_SET);
 	thingHarness(self, RobotKind, (things) => ({ prompt: [robotSection(things)] }));
 });
 
 /** demo__gamelab__lab__make: a lab with its robot set up. */
-function makeLab(here: SessionObjects["here"]) {
-	return defineTool({
-		name: agentTool(Lab.name, "make"),
-		description:
-			`Makes a game lab right below a place (${WORKSPACE_FROM}) for a child: \`child\` their name, \`age\` (0 or ` +
-			"left out: not given), `language` the ISO 639-1 code the robot speaks (de when left out), `robot` its name " +
-			`(Robo), \`sources\` the hosts a game may load from (${DEFAULT_SOURCES.join(", ")}), ` +
-			"`model` what the robot's session starts with (the nearest session defaults' when left out). The lab comes " +
-			"with its Robot, Robot rules, Robot tools and coding tools off; its robot's session follows by itself. The robot " +
-			"speaks where the Voice mode plugin is installed: the lab gets a Speech service of its own (its model and voice are " +
-			"that thing's settings); else it works in the chat. Invite the child with pi__things__workspace__invite (role participant). Needs Admin at the " +
-			`place. Answers \`{ workspace, robot }\`. ${MAKER_NOTE}`,
-		parameters: obj({
-			workspace: WorkspaceId,
-			name: str({ min: 1, max: 200 }),
-			child: str({ min: 1, max: 60 }),
-			age: opt(int({ min: 0, max: 18 })),
-			language: opt(Language),
-			robot: opt(RobotName),
-			sources: opt(arr(SourceHost, { max: SOURCES_MAX })),
-			model: opt(ModelChoiceOrNull),
-		}),
-		structuredOutputSchema: obj({ workspace: WorkspaceId, robot: RobotId }),
-		execute: async ({ workspace, name, ...input }, _api, context) =>
-			answered(
-				await chord(async (ctx) => {
-					const lab = await makeWorkspaceAsAgents(here, workspace, Lab, { name, input }, ctx);
-					const robot = (await livingIn(lab, RobotKind.name, ctx)) as RobotId;
-					return { workspace: lab, robot };
-				}, context),
-			),
-	});
+const makeLab = defineTool({
+	name: agentTool(Lab.name, "make"),
+	description:
+		`Makes a game lab right below a place (${WORKSPACE_FROM}) for a child: \`child\` their name, \`age\` (0 or ` +
+		"left out: not given), `language` the ISO 639-1 code the robot speaks (de when left out), `robot` its name " +
+		`(Robo), \`sources\` the hosts a game may load from (${DEFAULT_SOURCES.join(", ")}), ` +
+		"`model` what the robot's session starts with (the nearest session defaults' when left out). The lab comes " +
+		"with its Robot, Robot rules, Robot tools and coding tools off; its robot's session follows by itself. The robot " +
+		"speaks where the Voice mode plugin is installed: the lab gets a Speech service of its own (its model and voice are " +
+		"that thing's settings); else it works in the chat. Invite the child with pi__things__workspace__invite (role participant). Needs Admin at the " +
+		`place. Answers \`{ workspace, robot }\`. ${MAKER_NOTE}`,
+	parameters: obj({
+		workspace: WorkspaceId,
+		name: str({ min: 1, max: 200 }),
+		child: str({ min: 1, max: 60 }),
+		age: opt(int({ min: 0, max: 18 })),
+		language: opt(Language),
+		robot: opt(RobotName),
+		sources: opt(arr(SourceHost, { max: SOURCES_MAX })),
+		model: opt(ModelChoiceOrNull),
+	}),
+	structuredOutputSchema: obj({ workspace: WorkspaceId, robot: RobotId }),
+	execute: async ({ workspace, name, ...input }, _api, context) =>
+		answered(
+			await chord(async (ctx) => {
+				const here = await ctx.get(Workspace, { workspace: sessionOfCall(ctx) });
+				const lab = await makeWorkspaceAsAgents(here, workspace, Lab, { name, input }, ctx);
+				const robot = (await livingIn(lab, RobotKind.name, ctx)) as RobotId;
+				return { workspace: lab, robot };
+			}, context),
+		),
+});
+
+/** The session a tool's call comes from: the call is its worker's. (Pi Roam 1.12.0 hands a set's tools no session.) */
+function sessionOfCall(ctx: Ctx<PiRoamPrincipal>): WorkspaceId {
+	const { principal } = ctx;
+	if (principal?.kind !== "worker") throw new Error("gamelab: only a session's agents make a lab with this tool");
+	return principal.session as string as WorkspaceId;
 }
 
 /** The id of the thing of `kind` living in `workspace` (one made with it), read once. */
