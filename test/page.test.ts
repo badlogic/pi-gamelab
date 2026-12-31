@@ -21,7 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { Lab, RobotKind } from "../contract.ts";
 import { LabStore } from "../store.ts";
-import { LAB, VOICE } from "./plugin-copy.ts";
+import { LAB, LAB_WITHOUT_VOICE, VOICE } from "./plugin-copy.ts";
 
 
 /** Where the lab is, made on the page's server before it signs in. */
@@ -267,7 +267,7 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("without the Voice mode plugin: a quiet face for the child, one line for the parent on how to get voice (phone)", async () => {
-		const child = await openPage({ plugins: [LAB], as: signedIn("child"), viewport: PHONE }, context);
+		const child = await openPage({ plugins: [LAB_WITHOUT_VOICE], as: signedIn("child"), viewport: PHONE }, context);
 		try {
 			await child.open(`/w/${at!.pi}/${at!.lab}`);
 			await child.browser.wait(`document.querySelector("[data-kid] [data-silent]") !== null`);
@@ -276,7 +276,7 @@ describe("the lab's app", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await child.close(context);
 		}
-		const parent = await openPage({ plugins: [LAB], as: signedIn("parent"), viewport: PHONE }, context);
+		const parent = await openPage({ plugins: [LAB_WITHOUT_VOICE], as: signedIn("parent"), viewport: PHONE }, context);
 		try {
 			await parent.open(`/w/${at!.pi}/${at!.lab}/-/~robot`);
 			await parent.browser.wait(`document.querySelector('[data-robot-voice="missing"]') !== null`);

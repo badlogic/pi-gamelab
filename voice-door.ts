@@ -1,6 +1,6 @@
 // The Voice mode plugin's door as the lab uses it (`badlogic.voice`): speech for other plugins' server code. Restated
-// here instead of imported, so the lab needs neither that plugin nor its package: Pi Roam binds a registry by its name
-// and version. Server facets only.
+// here instead of imported: the lab requires that plugin (`plugin.json`), but bundles nothing of its package. Pi Roam binds
+// a registry by its name and version; while the plugin is off, there is no door. Server facets only.
 //
 // The door hands out no address and no token. It checks no caller either: the lab admits its own (Play on its robot).
 

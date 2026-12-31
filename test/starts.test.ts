@@ -13,7 +13,7 @@ import { owner, type TestServer, testServer } from "@earendil-works/pi-roam/v1/t
 import { Lab, RobotKind } from "../contract.ts";
 import { LabStore } from "../store.ts";
 import { fakeVoice } from "./fake-voice.ts";
-import { LAB, VOICE } from "./plugin-copy.ts";
+import { LAB, LAB_WITHOUT_VOICE, VOICE } from "./plugin-copy.ts";
 
 /** Polls `read` until `done` holds (10 s at most). */
 async function eventually<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
@@ -43,7 +43,7 @@ const own = (t: TestServer, workspace: WorkspaceId) =>
 const given = (workspace: WorkspaceId) => fakeVoice.given.filter((one) => one.workspace === workspace).length;
 
 it("drops an old lab's address, token and voice at the next start and gives it a Speech service, nobody doing anything", async () => {
-	let t = await testServer({ plugins: [LAB] }, context);
+	let t = await testServer({ plugins: [LAB_WITHOUT_VOICE] }, context);
 	try {
 		await eventually(
 			() => t.host.root(async (ctx) => (await ctx.get(OneThing, { kind: "pi.secrets.file" as KindName })).thing.value, context),
@@ -126,7 +126,7 @@ async function makeLab(t: TestServer, name: string): Promise<WorkspaceId> {
 }
 
 it("works without the Voice mode plugin, its robot without a voice, and gets one once the plugin is there", async () => {
-	let t = await testServer({ plugins: [LAB] }, context);
+	let t = await testServer({ plugins: [LAB_WITHOUT_VOICE] }, context);
 	try {
 		const lab = await makeLab(t, "Quiet lab");
 		const robotOf = async () =>

@@ -15,14 +15,15 @@ Pi; a change in the folder goes live with an apply. Plugin name `demo.gamelab`.
   Its session ("Robot") is made right after it, shared, so the lab's people talk to the robot.
   The make form asks for the child, age, language and the robot's name.
 - **The robot's voice** comes from the Voice mode plugin (`badlogic.voice`,
-  [pi-roam-voice](https://github.com/badlogic/pi-roam-voice)), where it is installed. The lab doesn't need it: without it the
-  robot works in the chat, the child sees a quiet face and the games, and the Robot tab says in one line how to get voice.
-  - With it, each lab is given a Speech service of its own (that plugin's thing), once: right after the lab is made, or, for a
+  [pi-roam-voice](https://github.com/badlogic/pi-roam-voice)), 0.4.0 or newer. The lab requires it, and installing the lab
+  brings it along; voice is then set up once in Global. While that plugin is off or removed, the robot works in the chat, the
+  child sees a quiet face and the games, and the Robot tab says in one line how to get voice.
+  - Each lab is given a Speech service of its own (that plugin's thing), once: right after the lab is made, or, for a
     lab made before, as soon as the plugin is there. Its first model and voice fit the robot's language; the parent changes
     them in the Robot tab. A parent who deletes it has the nearest one above speak instead, in the end Global's.
   - The speech server, its downloads and its models are the Pi's, set up once in Global.
   - The lab finds the plugin at run time (`voice-door.ts`: its door for server code, by name and version). No address or
-    token reaches the lab, a page or a worker, and the page names no voice. Nothing of it is imported or required.
+    token reaches the lab, a page or a worker, and the page names no voice. Nothing of its code is imported.
   - Whoever holds Play on the robot talks to it; the lab checks that.
   - Labs made before this had an address and a token each. The next start deletes both by itself (`retired.ts`); the old
     things are fixed in their labs, so they stay, with nothing in them and shown to nobody.

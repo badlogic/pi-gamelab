@@ -38,14 +38,14 @@ import {
 	RobotToolsKind,
 } from "../contract.ts";
 import { LabStore } from "../store.ts";
-import { LAB } from "./plugin-copy.ts";
+import { LAB, VOICE } from "./plugin-copy.ts";
 import { LABS, ROBOTS } from "../worker.ts";
 
 
 let t: TestServer;
 let h: TestHarness;
 beforeEach(async () => {
-	t = await testServer({ plugins: [LAB, TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [LAB, VOICE, TEST_MODEL_PROVIDER] }, context);
 	h = await testHarness(t, { plugins: [LAB] }, context);
 	// The tools come from the sets seeded in Pi, which the session's worker holds a moment later.
 	for (const { name } of [RobotToolsKind, LabToolsKind]) {
