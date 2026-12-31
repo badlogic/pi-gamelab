@@ -1,5 +1,5 @@
 // The voice room's wire, as the page speaks it: p2's voice plugin's protocol (apps/p2/plugins/voice/protocol.ts),
-// the parts the browser uses. The room is the speech service's (sts-server `/room`), bridged by the lab's server.
+// the parts the browser uses. The room is the speech service's (pi-speech's `/room`), bridged by the lab's server.
 
 /** What the page sends the room as text (p2's voice protocol; the lab's bridge drops anything else). */
 export type RoomCommand =
@@ -18,16 +18,16 @@ export const MAX_LOG_MESSAGE = 500;
 
 export type RoomMember = { id: string; name: string; role: "owner" | "guest"; connections: number };
 
-/** What the room sends as text (the service's `rooms.py`; p2's bridge adds nothing). */
+/** What the room sends as text (the parts the page reads; speech/README.md has all). */
 export type RoomEvent =
 	| {
 			type: "welcome";
 			room: string;
 			you: RoomMember & { connectionId: string };
 			members: RoomMember[];
-			/** `speed` is null until the owner set one (the engine's default). */
-			tts: { engine: string; voice: string; speed: number | null; language?: string };
-			current: { id: string; engine: string; voice: string; sampleRate: number } | null;
+			/** `speed` is null until the owner set one (the server's default). */
+			tts: { voice: string; speed: number | null; language?: string };
+			current: { id: string; voice: string; sampleRate: number } | null;
 			micSampleRate: number;
 	  }
 	| { type: "member_joined" | "member_updated" | "member_left"; member: RoomMember }
@@ -35,14 +35,14 @@ export type RoomEvent =
 	| { type: "speak_ack"; id: string; duplicate: boolean }
 	/** This connection's pause was set (from its next utterance on). */
 	| { type: "vad"; silence: number }
-	| { type: "tts_start"; id: string; engine: string; voice: string; sampleRate: number; language?: string }
+	| { type: "tts_start"; id: string; voice: string; sampleRate: number; language?: string }
 	| { type: "tts_done"; id: string; cancelled: boolean }
 	| { type: "tts_error"; id: string; code: string; message: string }
 	| { type: "talking"; participant: string; on: boolean }
 	| { type: "speech_start" }
 	| { type: "speech_end" }
 	| { type: "final"; text: string; ms: number }
-	/** The utterance in progress so far, decoded (never after its final; absent from older services). */
+	/** The utterance in progress so far, decoded (never after its final). */
 	| { type: "interim"; text: string; ms: number }
 	| { type: "error"; code: string; message: string; id?: string };
 
@@ -66,4 +66,3 @@ export function parseRoomFrame(frame: Uint8Array): { kind: number; id: string; p
 	for (let index = 2; index < 2 + length; index++) id += String.fromCharCode(frame[index] ?? 0);
 	return { kind, id, pcm: frame.slice(offset) };
 }
-

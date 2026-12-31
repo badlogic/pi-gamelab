@@ -6,7 +6,8 @@
 //   streams to the room while the agent goes on speaking. No `speech_start` from the room within CANDIDATE_START_MS:
 //   the candidate is dropped (`dropStream`) and the microphone goes back to being buffered.
 // - Words decide: the first interim (or final) transcript with a real word (not empty, not a filler such as "um", not
-//   the agent's own words picked up from the speaker) interrupts at once: the agent's speech is cut and its run is
+//   the agent's own words picked up from the speaker: mostly its words, heard while it spoke or within ECHO_TAIL_MS after,
+//   or in an utterance that overlapped its speech) interrupts at once: the agent's speech is cut and its run is
 //   stopped, as the Stop button would (in chat mode only when the words are for the agent, or a stop command; there
 //   people talking with each other cut the agent's speech, never its work). This holds while the agent only works
 //   too: the speaker no longer waits for the end of the utterance.
@@ -27,6 +28,11 @@ export type InterruptionState = {
 	busy: boolean;
 	/** The agent's speech is asked for or plays. */
 	speaking: boolean;
+	/**
+	 * The agent's speech plays, or stopped a moment ago (`ECHO_TAIL_MS`): what the microphone hears may still be it (the
+	 * room decodes an utterance after it ended).
+	 */
+	echoing?: boolean;
 	chatMode: boolean;
 	agentName: string | undefined;
 	/** What the agent said lately (its latest answers' text), to tell an echo from the speaker's words. */
@@ -78,19 +84,39 @@ export function meaningful(text: string): boolean {
 	return wordsOf(text).some((word) => word.length > 1 || /\p{N}/u.test(word));
 }
 
+/** How long after the agent's speech stopped what the microphone heard may still be its echo. */
+export const ECHO_TAIL_MS = 3000;
+
+/** The share of an utterance's words the agent said that makes it the agent's echo. */
+const ECHO_SHARE = 0.7;
+
+/** A word as compared for echoes: no possessive, no plural `s`. */
+const stem = (word: string): string => word.replace(/['’]s$/, "").replace(/(?<=\p{L}{3})s$/u, "");
+
 /**
- * Whether `text` is the agent's speech heard back through the speaker: three words or more, every one of them among
- * the words the agent said. Shorter replies ("yes", "no, stop") are the speaker's, even when the agent used them.
+ * Whether `text` is the agent's speech heard back through the speaker: three words or more, most of them (70 %) among
+ * the words the agent said, as speech recognition hears speech synthesis ("sub agents" for "subagent", "public" for a
+ * word it missed). Shorter replies ("yes", "no, stop") are the speaker's, even when the agent used them.
  */
 export function isEcho(text: string, said: readonly string[]): boolean {
-	const words = wordsOf(text);
+	const words = wordsOf(text).map(stem);
 	if (words.length < 3) return false;
-	const known = new Set(said.flatMap(wordsOf));
-	return words.every((word) => known.has(word));
+	const known = new Set(said.flatMap(wordsOf).map(stem));
+	const matched = new Set<number>();
+	for (const [index, word] of words.entries()) {
+		if (known.has(word)) matched.add(index);
+		// A compound the recognizer split ("sub agent" for "subagent").
+		const next = words[index + 1];
+		if (next !== undefined && known.has(stem(`${word}${next}`))) {
+			matched.add(index);
+			matched.add(index + 1);
+		}
+	}
+	return matched.size >= Math.ceil(words.length * ECHO_SHARE);
 }
 
 /** One utterance the room reported (`speech_start`) and has not finished (`final`): what it did already, once each. */
-type Utterance = { candidate: boolean; cut: boolean; stopped: boolean };
+type Utterance = { candidate: boolean; cut: boolean; stopped: boolean; overlapped: boolean };
 
 export class Interruption {
 	readonly #deps: InterruptionDeps;
@@ -120,7 +146,14 @@ export class Interruption {
 
 	/** The room heard speech start: a new utterance (the candidate's, if one waits). */
 	speechStart(): void {
-		this.#utterances.push({ candidate: this.#candidate !== undefined, cut: false, stopped: false });
+		const state = this.#deps.state();
+		this.#utterances.push({
+			candidate: this.#candidate !== undefined,
+			cut: false,
+			stopped: false,
+			// It began while the agent's speech played (or its echo could still be in the room).
+			overlapped: state.speaking || state.echoing === true,
+		});
 		this.#candidate = undefined;
 	}
 
@@ -135,7 +168,10 @@ export class Interruption {
 	/** An interim transcript of the utterance in progress. */
 	interim(text: string): void {
 		const current = this.#utterances.at(-1);
-		if (current) this.#consider(text, current);
+		if (current === undefined) return;
+		const state = this.#deps.state();
+		current.overlapped ||= state.speaking || state.echoing === true;
+		this.#consider(text, current);
 	}
 
 	/**
@@ -144,7 +180,7 @@ export class Interruption {
 	 * if its interim transcripts did not. Held when the next utterance already started.
 	 */
 	final(text: string): { text: string | undefined; stopped: boolean } {
-		const utterance = this.#utterances.shift() ?? { candidate: false, cut: false, stopped: false };
+		const utterance = this.#utterances.shift() ?? { candidate: false, cut: false, stopped: false, overlapped: false };
 		const words = meaningful(text) && (utterance.cut || utterance.stopped || !this.#echo(text, utterance));
 		if (words) this.#consider(text, utterance);
 		else if (utterance.candidate) this.#drop(text.trim() ? "no words, or the agent's own" : "nothing recognized");
@@ -194,10 +230,14 @@ export class Interruption {
 		if (stop) this.#deps.stopRun();
 	}
 
-	/** Words heard while the agent speaks (or from a barge-in candidate) that are all the agent's own. */
+	/**
+	 * Words heard while the agent speaks or a moment after (or in an utterance that overlapped its speech, or from a
+	 * barge-in candidate) that are mostly the agent's own.
+	 */
 	#echo(text: string, utterance: Utterance): boolean {
 		const state = this.#deps.state();
-		return (state.speaking || utterance.candidate) && isEcho(text, state.said());
+		const near = state.speaking || state.echoing === true || utterance.candidate || utterance.overlapped;
+		return near && isEcho(text, state.said());
 	}
 
 	#drop(reason: string): void {

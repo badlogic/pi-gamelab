@@ -30,4 +30,3 @@ export function responses(view: ConversationView): Answer[] {
 	if (partial?.role === "assistant") add(partial, false);
 	return out;
 }
-

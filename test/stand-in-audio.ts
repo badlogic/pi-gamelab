@@ -26,20 +26,43 @@ export function standInMicrophone(): { speak(): void; asked(): number; open(): n
 			removeEventListener: () => {},
 		},
 	});
+	const param = () => ({ value: 0 });
+	const silent = () => ({
+		...node,
+		start: () => {},
+		frequency: param(),
+		Q: param(),
+		gain: param(),
+		threshold: param(),
+		knee: param(),
+		ratio: param(),
+		attack: param(),
+		release: param(),
+	});
 	Object.assign(globalThis, {
 		AudioContext: class {
 			state = "running";
 			sampleRate = 48_000;
 			destination = {};
 			onstatechange = null;
+			/** It hears the microphone (the other one plays). */
+			hears = false;
 			createMediaStreamSource() {
+				this.hears = true;
 				return node;
 			}
 			createScriptProcessor() {
 				const processor = { ...node, onaudioprocess: null };
-				microphone = processor;
+				if (this.hears) microphone = processor;
 				return processor;
 			}
+			// The playback's chain: made, joined and started, and silent.
+			createBiquadFilter = silent;
+			createDynamicsCompressor = silent;
+			createGain = silent;
+			createAnalyser = silent;
+			createBufferSource = silent;
+			createBuffer = silent;
 			async resume() {}
 			async close() {}
 		},

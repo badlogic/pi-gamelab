@@ -19,12 +19,15 @@
 // is cut and the run stopped (outside chat mode), whether the agent spoke or only worked; a trigger the room never
 // hears as words is dropped. A transcript without words is never sent.
 //
-// What happens is also logged to the server (POST /voice/log, batched): a phone's console is out of reach.
+// The voice plugin's copy (badlogic/pi-roam-voice, voice/ at place-speech 18b695d), as is but for three things of the lab's:
+// the page names no voice (the server has the room speak as the lab's Speech service says), so `rejoin` instead of a
+// room's `config`; a room closed for want of a voice ends the voice quietly (`unset`); the log stays in the console.
 
 import { type Watchable, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import type { Action, AssistantMessage, ConversationView } from "@earendil-works/pi-roam/v1/web";
+import type { Action, ConversationView } from "@earendil-works/pi-roam/v1/web";
+import { responses } from "./answers.ts";
 import { BargeInDetector, type BargeInPhase, Pcm16kResampler } from "./barge-in.ts";
-import { Interruption } from "./interruption.ts";
+import { ECHO_TAIL_MS, Interruption } from "./interruption.ts";
 import { SpeechPlayback } from "./playback.ts";
 import { bargeInPhase, echoCancellationFor } from "./policy.ts";
 import {
@@ -39,7 +42,6 @@ import {
 	type RoomEvent,
 	type RoomMember,
 } from "./protocol.ts";
-import { type Answer, responses } from "./answers.ts";
 import { isStopCommand, SpeechChunker } from "./speech-text.ts";
 import { PendingTranscripts, voiceMessage } from "./transcripts.ts";
 
@@ -127,6 +129,9 @@ const SPEAK_TIMEOUT_MS = 120_000;
 const MAX_IN_ROOM = 8;
 /** How long `AudioContext.resume()` may take before the audio counts as blocked (it stays pending without a gesture). */
 const RESUME_WAIT_MS = 1500;
+/** How long, and how many of, the sentences asked of the room count for the echo check. */
+const SPOKEN_KEPT_MS = 60_000;
+const SPOKEN_KEPT = 40;
 /** How long the last transcript and a passing error stay visible. */
 const HEARD_MS = 5000;
 const ERROR_MS = 8000;
@@ -153,6 +158,18 @@ const isRunning = (context: AudioContext): boolean => context.state === "running
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** Why voice mode could not start, in words that say what to do (the microphone's refusal, a page without https). */
+export function microphoneError(error: unknown): string {
+	const name = error instanceof Error || error instanceof DOMException ? error.name : "";
+	if (name === "NotAllowedError" || name === "SecurityError")
+		return "The microphone is not allowed: allow it for this site in the browser's settings, then tap again";
+	if (name === "NotFoundError" || name === "OverconstrainedError") return "No microphone found";
+	if (name === "NotReadableError") return "The microphone is in use by another app";
+	if (typeof navigator !== "undefined" && navigator.mediaDevices === undefined)
+		return "The microphone needs the page over https";
+	return messageOf(error);
+}
+
 /** What was there when voice mode started (never read): answers up to this entry, and the one streaming then. */
 type Baseline = { entry: number; live: string | undefined };
 
@@ -169,7 +186,7 @@ export class VoiceEngine {
 	error: string | undefined;
 	/** The last transcript, for a few seconds after it arrived. */
 	heard: string | undefined;
-	/** The sentence the robot says now (the lab: shown under its face while it is spoken). */
+	/** The sentence being said now. */
 	saying: string | undefined;
 	/** The last error and when it happened (kept after `error` clears, for the settings sheet). */
 	lastError: { message: string; at: number } | undefined;
@@ -210,6 +227,7 @@ export class VoiceEngine {
 			return {
 				busy: this.#busy,
 				speaking: this.#speaking(),
+				echoing: this.#speaking() || Date.now() - this.#spokeAt < ECHO_TAIL_MS,
 				chatMode: chat?.chatMode ?? false,
 				agentName: chat?.agentName,
 				said: () => this.#recentAnswers(),
@@ -227,6 +245,10 @@ export class VoiceEngine {
 		},
 		log: (message) => this.#log(message),
 	});
+	/** When the agent's speech last started or ended playing (its echo's tail is measured from it). */
+	#spokeAt = 0;
+	/** The sentences asked of the room lately, with when (the echo check's words). */
+	readonly #spoken: { text: string; at: number }[] = [];
 	/** pibot's `ignoreMicUntil`. */
 	#ignoreMicUntil = 0;
 	#busy = false;
@@ -258,14 +280,16 @@ export class VoiceEngine {
 	#muted = false;
 	/** This person's pause before an utterance ends (seconds), sent to the room. */
 	#pause: number | undefined;
-	/** Numbers the samples: a newer one (or closing) drops an older one still being fetched. */
-	#samples = 0;
 	readonly #playback = new SpeechPlayback({
 		log: (message) => this.#log(message),
 		setMicInputBlockedUntil: (time) => {
 			this.#ignoreMicUntil = time;
 		},
-		onSpeakingChange: () => this.#update(),
+		onSpeakingChange: () => {
+			// Speech starting or ending: its echo may still be heard for a moment after.
+			this.#spokeAt = Date.now();
+			this.#update();
+		},
 		onPlaybackAudio: (samples, sampleRate) => this.#bargeInDetector.handlePlaybackAudio(samples, sampleRate),
 		onLevel: (level) => {
 			this.level = level;
@@ -300,7 +324,17 @@ export class VoiceEngine {
 	#logTimer: ReturnType<typeof setTimeout> | undefined;
 	#flushing = false;
 	readonly #onHide = (): void => {
-		if (document.visibilityState === "hidden") this.#flush();
+		if (document.visibilityState === "hidden") {
+			this.#flush();
+			return;
+		}
+		// Back (the screen unlocked, the app in front again): the wake lock was let go while hidden, and the audio
+		// may have been suspended.
+		if (!this.#running) return;
+		this.#log("page visible again");
+		void this.#lockScreen();
+		this.#checkContext(this.#micAudioContext);
+		this.#checkContext(this.#playback.existingContext);
 	};
 
 	/**
@@ -416,6 +450,11 @@ export class VoiceEngine {
 			this.#micSource.connect(micProcessor);
 			micProcessor.connect(micAudioContext.destination);
 			this.#micProcessor = micProcessor;
+			// The playback context only now, after the microphone opened, as p2 does: made before it, Android's and iOS's
+			// echo cancellation leave the agent's speech in the microphone (the output opens outside the call's audio
+			// mode). Still within the tap's activation where the permission was given before: unlocked now; else the
+			// audio waits for the next tap (`audioBlocked`).
+			this.#playback.unlock();
 			this.#log(`local STT started: browserRate=${micAudioContext.sampleRate} ${this.#describe(micAudioContext)}`);
 			// A suspended microphone context stops the microphone (its processor no longer runs).
 			micAudioContext.onstatechange = () => {
@@ -426,9 +465,9 @@ export class VoiceEngine {
 			void this.#logDevices();
 			this.#followOutput();
 			navigator.mediaDevices.addEventListener("devicechange", this.#onDevices);
-			this.#wakeLock = await navigator.wakeLock?.request("screen").catch(() => undefined);
+			await this.#lockScreen();
 		} catch (error) {
-			this.#fail(messageOf(error));
+			this.#fail(microphoneError(error));
 			return;
 		}
 		if (!this.#running) return;
@@ -502,7 +541,6 @@ export class VoiceEngine {
 	/** Ends samples played without voice mode: closes the playback context. */
 	endSamples(): void {
 		if (this.#running) return;
-		this.#samples++;
 		this.#playback.close();
 	}
 
@@ -545,6 +583,18 @@ export class VoiceEngine {
 		removeEventListener("pagehide", this.#onHide);
 		document.removeEventListener("visibilitychange", this.#onHide);
 		navigator.mediaDevices?.removeEventListener("devicechange", this.#onDevices);
+	}
+
+	/** Keeps the screen on while voice mode runs (where the browser can): a locked phone stops the microphone. */
+	async #lockScreen(): Promise<void> {
+		if (this.#wakeLock !== undefined && !this.#wakeLock.released) return;
+		const lock = await navigator.wakeLock?.request("screen").catch(() => undefined);
+		if (!this.#running) {
+			void lock?.release().catch(() => {});
+			return;
+		}
+		this.#wakeLock = lock;
+		this.#log(lock ? "screen wake lock held" : "no screen wake lock");
 	}
 
 	#fail(message: string): void {
@@ -857,19 +907,26 @@ export class VoiceEngine {
 		this.#update();
 	}
 
-	/** The text of the latest answers, which the agent may be saying now (to tell its echo from the speaker). */
+	/**
+	 * What the agent may be saying now or said a moment ago (to tell its echo from the speaker): the latest answers'
+	 * text, and the sentences asked of the room lately (an answer cut or older than the latest two included).
+	 */
 	#recentAnswers(): string[] {
 		const view = this.#currentView();
-		return view
+		const answers = view
 			? responses(view)
 					.slice(-2)
 					.map((answer) => answer.text)
 			: [];
+		const since = Date.now() - SPOKEN_KEPT_MS;
+		return [...answers, ...this.#spoken.filter((one) => one.at >= since).map((one) => one.text)];
 	}
 
 	#onView(view: ConversationView | null): void {
 		if (!view) return;
-		const live = view.docs["pi.live"] as { run?: unknown; tools?: { status?: string; result?: unknown }[] } | undefined;
+		const live = view.docs["pi.live"] as
+			| { run?: unknown; tools?: { status?: string; result?: unknown }[] }
+			| undefined;
 		this.#busy = Boolean(live?.run);
 		this.#working = (live?.tools ?? []).some((slot) => slot.result === undefined);
 		// Only answers that start after voice mode did are read, and only by the owner's browser (the room says them).
@@ -981,6 +1038,8 @@ export class VoiceEngine {
 			const { id, text } = next;
 			this.#expect(id);
 			this.#send({ type: "speak", id, text });
+			this.#spoken.push({ text, at: Date.now() });
+			if (this.#spoken.length > SPOKEN_KEPT) this.#spoken.splice(0, this.#spoken.length - SPOKEN_KEPT);
 			this.#log(`sentence ${id}: ${text.length} chars, asked`);
 		}
 	}
@@ -1014,6 +1073,7 @@ export class VoiceEngine {
 		this.#rates.delete(id);
 		this.#sentences.delete(id);
 		this.#log(`sentence ${id}: ${result}`);
+		this.#playback.sentenceArrived(this.#outstanding.size > 0 || this.#unsent.length > 0);
 		if (this.#socket?.readyState === WebSocket.OPEN) this.#sendSentences();
 		this.#endStreamWhenDone();
 		this.#update();
@@ -1199,7 +1259,7 @@ export class VoiceEngine {
 
 	#set(phase: VoicePhase): void {
 		this.phase = phase;
-		// What the robot said stays under its face while it talks, and goes once it stops talking.
+		// The sentence said stays while it is said, and goes once the speech stops.
 		if (phase !== "speaking" && phase !== "preparing") this.saying = undefined;
 		this.#onChange();
 	}
