@@ -19,11 +19,11 @@ export type SpeechState = "ready" | "unasked" | "starting" | "downloading" | "fa
 export type SpeechDoor = {
 	/** The nearest Speech service shown at `workspace`: its own, or one from above (in the end Global's). */
 	at(workspace: WorkspaceId, ctx: Ctx): Promise<string | undefined>;
-	/** How far `speech` is, now. */
+	/** How far `speech` is now (the plugin also says which model speaks; the lab needs only this). */
 	look(speech: string, ctx: Ctx): Promise<{ readonly state: SpeechState }>;
 	/**
 	 * Gives `workspace` a Speech service of its own where it has none, made by `by`, its first model and voice picked for
-	 * `language`; answers it. Safe to repeat.
+	 * `language`; answers it. Asked again, the one there; one deleted since is made again, so the lab asks once.
 	 */
 	give(at: { readonly workspace: WorkspaceId; readonly language: string; readonly by: Source }, ctx: Ctx): Promise<string>;
 	/**
