@@ -4,6 +4,7 @@
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { RowHeading, RowNote, ThingPart, useMessages, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { VoiceState } from "./contract.ts";
+import styles from "./lab.module.css";
 import { messages } from "./plugin.ts";
 import type { Play } from "./robot-held.ts";
 import { useVoiceState } from "./voice-state.ts";
@@ -32,7 +33,9 @@ export function RobotVoice({ lab, play }: { readonly lab: WorkspaceId; readonly 
 	if (state === undefined || (state === "ready" && own === undefined)) return null;
 	return (
 		<>
-			<RowHeading>{t("voice")}</RowHeading>
+			<div className={own === undefined ? undefined : styles.voiceHeading}>
+				<RowHeading>{t("voice")}</RowHeading>
+			</div>
 			{state === "ready" ? null : <RowNote data={{ "data-robot-voice": state }}>{t(LINES[state])}</RowNote>}
 			{own === undefined ? null : <ThingPart part="Settings" thing={own.thing} workspace={lab} />}
 		</>

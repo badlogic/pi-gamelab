@@ -1,7 +1,7 @@
 # Game lab
 
-A third-party plugin in p4.mariozechner.at's plugin root (`data/plugins/`), applied live like `hello`
-(`p4 apply --dir /home/badlogic/p4.mariozechner.at/data`). Plugin name `demo.gamelab`. Needs Pi Roam 1.13 or newer.
+A third-party plugin. Mario's Pi (p4.mariozechner.at) runs it from its folder (`/home/badlogic/pi-roam-plugins/pi-gamelab`,
+a plugin source of that Pi): a change goes live with an apply. Plugin name `demo.gamelab`.
 
 ## What it is
 

@@ -367,6 +367,13 @@
 	overflow: auto;
 }
 
+/* The selected tab's line lies on the panel's top edge: above what scrolls under it. */
+.side > [role="tablist"],
+.phoneTabs > [role="tablist"] {
+	flex-shrink: 0;
+	z-index: 1;
+}
+
 .panel:focus-visible {
 	outline-offset: calc(var(--semantic-dimension-border-width-focus-halo) * -1);
 }
@@ -502,6 +509,12 @@
 
 .robot {
 	padding-block-end: var(--semantic-dimension-space-padding-large);
+}
+
+/* The voice's heading starts where the headings of the Speech service's own part below it do: without the inset the
+ * things layer's headings have for the rows under them. */
+.voiceHeading h3 {
+	padding-inline-start: 0;
 }
 
 /* The parent's game: the whole main area (its containing block), under the chrome's bar, its own bar on top. */
