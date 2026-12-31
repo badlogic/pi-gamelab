@@ -1,7 +1,7 @@
 # Game lab
 
-A third-party plugin. Mario's Pi (p4.mariozechner.at) runs it from its folder (`/home/badlogic/pi-roam-plugins/pi-gamelab`,
-a plugin source of that Pi): a change goes live with an apply. Plugin name `demo.gamelab`.
+A third-party plugin for Pi Roam. Add its folder (say `~/code/pi-gamelab`) or its repository as a plugin source of your
+Pi; a change in the folder goes live with an apply. Plugin name `demo.gamelab`.
 
 ## What it is
 
@@ -109,5 +109,3 @@ a plugin source of that Pi): a change goes live with an apply. Plugin name `demo
 | `game-frame.tsx` | a game in a sandboxed frame |
 | `robot-settings.tsx`, `robot-voice.tsx` | the robot's Settings part; its voice in the Robot tab |
 | `voice/` | p2's voice pipeline, ported (engine, barge-in, playback, interruption, transcripts, protocol) |
-
-Type check: `/home/badlogic/.cache/gamelab-tc/check.sh` (a copy of this folder beside p4-live's node_modules).
