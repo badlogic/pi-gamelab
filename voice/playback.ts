@@ -303,7 +303,9 @@ export class SpeechPlayback {
 		const dry = reserve.dry;
 		const samples = reserve.take(this.#left(stream), !stream.settled);
 		if (reserve.dry > dry)
-			this.#deps.log(`PCM ran dry (${reserve.dry}): held back until ${reserve.waiting?.toFixed(1)} s are there`);
+			this.#deps.log(
+				`PCM ran dry (${reserve.dry})${reserve.waiting === undefined ? "" : `: held back until ${reserve.waiting.toFixed(1)} s are there`}`,
+			);
 		if (samples !== undefined) this.#play(stream, samples, reserve.rate);
 		if (reserve.held > 0) stream.tick ??= setInterval(() => this.#schedule(stream), HOLD_TICK_MS);
 		else {
